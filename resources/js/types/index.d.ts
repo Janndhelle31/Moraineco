@@ -1,14 +1,37 @@
 import { InertiaLinkProps } from '@inertiajs/react';
 import { LucideIcon } from 'lucide-react';
 
+// --- AUTH & CORE ---
+
+export interface User {
+    id: number;
+    name: string;
+    email: string;
+    avatar?: string;
+    email_verified_at: string | null;
+    two_factor_enabled?: boolean;
+    created_at: string;
+    updated_at: string;
+    [key: string]: unknown;
+}
+
 export interface Auth {
     user: User;
 }
+
+// --- INERTIA & UI ---
 
 export interface BreadcrumbItem {
     title: string;
     href: string;
 }
+
+export const breadcrumbs: BreadcrumbItem[] = [
+    {
+        title: 'Dashboard',
+        href: '/dashboard',
+    },
+];
 
 export interface NavGroup {
     title: string;
@@ -22,6 +45,22 @@ export interface NavItem {
     isActive?: boolean;
 }
 
+/**
+ * Global PageProps for all Inertia responses
+ */
+export type PageProps<T extends Record<string, unknown> = Record<string, unknown>> = T & {
+    auth: Auth;
+    ziggy: {
+        location: string;
+        query: Record<string, string>;
+    };
+    flash: {
+        message: string | null;
+        error: string | null;
+        success: string | null;
+    };
+};
+
 export interface SharedData {
     name: string;
     quote: { message: string; author: string };
@@ -30,17 +69,7 @@ export interface SharedData {
     [key: string]: unknown;
 }
 
-export interface User {
-    id: number;
-    name: string;
-    email: string;
-    avatar?: string;
-    email_verified_at: string | null;
-    two_factor_enabled?: boolean;
-    created_at: string;
-    updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
-}
+// --- BUSINESS MODELS ---
 
 export interface Customer {
     id: number;
@@ -67,15 +96,22 @@ export interface Vehicle {
     year: number;
     license_plate: string;
     vin: string;
-    engine_type: string;
-    transmission: string;
+    engine_type: string | null;
+    transmission: string | null;
     notes: string | null;
     created_at: string;
     updated_at: string;
-    customer?: Customer;
+    customer?: {
+        id: number;
+        name: string;
+        email: string;
+        phone: string;
+    };
+    calibrationJobs?: CalibrationJob[];
 }
 
 export interface Tool {
+    certificate_number: any;
     id: number;
     name: string;
     type: 'torque_wrench' | 'caliper' | 'micrometer' | 'gauge' | 'scanner' | 'other';
@@ -97,6 +133,7 @@ export interface Tool {
 }
 
 export interface Part {
+    unit: string;
     id: number;
     part_number: string;
     name: string;
@@ -120,6 +157,9 @@ export interface Part {
 }
 
 export interface CalibrationJob {
+    scheduled_date: boolean;
+    type: string;
+    technician: any;
     id: number;
     job_number: string;
     tool_id: number;
@@ -146,10 +186,15 @@ export interface Discount {
     id: number;
     name: string;
     code: string | null;
-    type: 'percentage' | 'fixed';
+    type: 'percentage' | 'fixed' | 'buy_x_get_y' | 'free_shipping';
     value: number;
-    applies_to: 'all' | 'customer' | 'tool' | 'part' | 'service';
+    applies_to: 'all' | 'category' | 'product' | 'customer' | 'order';
     applies_to_id: number | null;
+    applies_to_details?: {
+        type: string;
+        ids?: number[];
+        names?: string[];
+    };
     min_purchase: number | null;
     max_discount: number | null;
     valid_from: string;
@@ -157,44 +202,20 @@ export interface Discount {
     usage_limit: number | null;
     used_count: number;
     is_active: boolean;
+    stackable?: boolean;
+    created_by?: string;
     created_at: string;
     updated_at: string;
-}
-
-export interface InventoryTransaction {
-    id: number;
-    part_id: number;
-    type: 'in' | 'out' | 'adjustment';
-    quantity: number;
-    unit_price: number | null;
-    reference_type: string | null;
-    reference_id: number | null;
-    notes: string | null;
-    created_at: string;
-    updated_at: string;
-    part?: Part;
-}
-
-export interface Vehicle {
-    id: number;
-    customer_id: number;
-    make: string;
-    model: string;
-    year: number;
-    license_plate: string;
-    vin: string;
-    engine_type: string | null;
-    transmission: string | null;
-    notes: string | null;
-    created_at: string;
-    updated_at: string;
-    customer?: {
-        id: number;
-        name: string;
-        email: string;
-        phone: string;
+    // Computed properties
+    status_badge?: {
+        color: string;
+        label: string;
     };
-    calibrationJobs?: CalibrationJob[];
+    type_label?: string;
+    remaining_uses?: number | null;
+    is_expired?: boolean;
+    is_upcoming?: boolean;
+    days_remaining?: number | null;
 }
 
 export interface InventoryTransaction {
@@ -210,6 +231,8 @@ export interface InventoryTransaction {
     updated_at: string;
     part?: Part;
 }
+
+// --- UTILITIES & SYSTEM ---
 
 export interface ScheduleEvent {
     id: string;
@@ -227,7 +250,6 @@ export interface ScheduleEvent {
         url: string;
     };
 }
-
 
 export interface Report {
     id: number;
@@ -275,4 +297,84 @@ export interface Notification {
     data: Record<string, any>;
     read_at: string | null;
     created_at: string;
+}
+
+// --- RECEIPTS ---
+
+export interface Receipt {
+    id: number;
+    receipt_number: string;
+    type: 'sale' | 'service' | 'job' | 'estimate';
+    status: 'draft' | 'pending' | 'completed' | 'paid' | 'cancelled' | 'refunded';
+    date: string;
+    customer_id: number;
+    customer_name: string;
+    total: number;
+    subtotal: number;
+    tax: number;
+    discount: number;
+    items_count: number;
+    notes?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ReceiptItem {
+    id: number;
+    receipt_id: number;
+    item_type: 'part' | 'service' | 'tool';
+    item_id: number;
+    item_name: string;
+    quantity: number;
+    unit_price: number;
+    total: number;
+}
+
+// --- DISCOUNTS EXTENDED TYPES ---
+
+export interface DiscountUsage {
+    id: number;
+    discount_id: number;
+    receipt_id: number;
+    customer_id: number;
+    amount_saved: number;
+    used_at: string;
+    discount?: Discount;
+    receipt?: Receipt;
+    customer?: Customer;
+}
+
+export interface DiscountStats {
+    total_discounts: number;
+    active_discounts: number;
+    upcoming_discounts: number;
+    expired_discounts: number;
+    total_uses: number;
+    total_savings: number;
+    most_used_discount?: {
+        id: number;
+        name: string;
+        code: string;
+        uses: number;
+    };
+    top_saving_discount?: {
+        id: number;
+        name: string;
+        code: string;
+        savings: number;
+    };
+}
+
+// --- DISCOUNTS FILTERS ---
+
+export interface DiscountFilters {
+    search?: string;
+    type?: string;
+    applies_to?: string;
+    validity_status?: string;
+    is_active?: boolean;
+    min_value?: number;
+    max_value?: number;
+    date_from?: string;
+    date_to?: string;
 }

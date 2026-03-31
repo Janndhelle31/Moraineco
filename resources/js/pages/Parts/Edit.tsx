@@ -1,13 +1,17 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { PageProps, Part } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Package, DollarSign, Boxes, Truck, Info } from 'lucide-react';
+
+// Import reusable components
+import PageContainer from '@/components/layouts/create/PageContainer';
+import PageHeader from '@/components/layouts/create/PageHeader';
+import FormCard from '@/components/layouts/create/FormCard';
+import { FormGrid, FormField } from '@/components/layouts/create/FormSection';
+import ActionButtons from '@/components/layouts/create/ActionButtons';
 
 interface PartsEditProps extends PageProps {
     part: Part;
@@ -42,100 +46,174 @@ export default function PartsEdit({ part }: PartsEditProps) {
     return (
         <AppLayout>
             <Head title={`Edit ${part.name}`} />
+            
+            <PageContainer>
+                <PageHeader 
+                    title="Edit Part"
+                    subtitle={part.part_number}
+                    backUrl={`/parts/${part.id}`}
+                />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center space-x-4">
-                    <Button variant="outline" size="icon" asChild>
-                        <Link href={`/parts/${part.id}`}>
-                            <ArrowLeft className="h-4 w-4" />
-                        </Link>
-                    </Button>
-                    <h2 className="text-3xl font-bold tracking-tight">Edit Part</h2>
-                </div>
+                <form onSubmit={handleSubmit} className="space-y-6 pb-12">
+                    {/* Basic Part Information */}
+                    <FormCard 
+                        title="Part Information"
+                        icon={<Package className="h-5 w-5" />}
+                        iconColor="text-primary"
+                    >
+                        <FormGrid>
+                            <FormField label="Part Number" required>
+                                <Input
+                                    id="part_number"
+                                    value={data.part_number}
+                                    onChange={(e) => setData('part_number', e.target.value)}
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        font-mono
+                                        w-full
+                                        transition-all
+                                        duration-200
+                                    "
+                                />
+                                {errors.part_number && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.part_number}</p>
+                                )}
+                            </FormField>
 
-                <form onSubmit={handleSubmit}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Part Information</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
+                            <FormField label="Part Name" required>
+                                <Input
+                                    id="name"
+                                    value={data.name}
+                                    onChange={(e) => setData('name', e.target.value)}
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                                {errors.name && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.name}</p>
+                                )}
+                            </FormField>
+
+                            <FormField label="Category" required>
+                                <Select 
+                                    value={data.category}
+                                    onValueChange={(value) => setData('category', value as any)}
+                                >
+                                    <SelectTrigger className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    ">
+                                        <SelectValue placeholder="Select category" />
+                                    </SelectTrigger>
+                                    <SelectContent className="
+                                        bg-white 
+                                        dark:bg-gray-900 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100
+                                    ">
+                                        <SelectItem value="engine">Engine</SelectItem>
+                                        <SelectItem value="transmission">Transmission</SelectItem>
+                                        <SelectItem value="brake">Brake</SelectItem>
+                                        <SelectItem value="suspension">Suspension</SelectItem>
+                                        <SelectItem value="electrical">Electrical</SelectItem>
+                                        <SelectItem value="body">Body</SelectItem>
+                                        <SelectItem value="other">Other</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                {errors.category && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.category}</p>
+                                )}
+                            </FormField>
+
+                            <FormField label="Manufacturer" required>
+                                <Input
+                                    id="manufacturer"
+                                    value={data.manufacturer}
+                                    onChange={(e) => setData('manufacturer', e.target.value)}
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                                {errors.manufacturer && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.manufacturer}</p>
+                                )}
+                            </FormField>
+
+                            <FormField label="OEM Number">
+                                <Input
+                                    id="oem_number"
+                                    value={data.oem_number}
+                                    onChange={(e) => setData('oem_number', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        font-mono
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="Storage Location">
+                                <Input
+                                    id="location"
+                                    value={data.location}
+                                    onChange={(e) => setData('location', e.target.value)}
+                                    placeholder="e.g., Aisle 1, Shelf B"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+                        </FormGrid>
+                    </FormCard>
+
+                    {/* Pricing Information */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <FormCard 
+                            title="Pricing"
+                            icon={<DollarSign className="h-4 w-4" />}
+                            iconColor="text-emerald-600 dark:text-emerald-500"
+                            contentClassName="space-y-4"
+                        >
                             <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="part_number">Part Number *</Label>
-                                    <Input
-                                        id="part_number"
-                                        value={data.part_number}
-                                        onChange={(e) => setData('part_number', e.target.value)}
-                                        required
-                                    />
-                                    {errors.part_number && <p className="text-sm text-red-500">{errors.part_number}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="name">Part Name *</Label>
-                                    <Input
-                                        id="name"
-                                        value={data.name}
-                                        onChange={(e) => setData('name', e.target.value)}
-                                        required
-                                    />
-                                    {errors.name && <p className="text-sm text-red-500">{errors.name}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="category">Category *</Label>
-                                    <Select 
-                                        value={data.category}
-                                        onValueChange={(value) => setData('category', value as any)}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select category" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="engine">Engine</SelectItem>
-                                            <SelectItem value="transmission">Transmission</SelectItem>
-                                            <SelectItem value="brake">Brake</SelectItem>
-                                            <SelectItem value="suspension">Suspension</SelectItem>
-                                            <SelectItem value="electrical">Electrical</SelectItem>
-                                            <SelectItem value="body">Body</SelectItem>
-                                            <SelectItem value="other">Other</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    {errors.category && <p className="text-sm text-red-500">{errors.category}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="manufacturer">Manufacturer *</Label>
-                                    <Input
-                                        id="manufacturer"
-                                        value={data.manufacturer}
-                                        onChange={(e) => setData('manufacturer', e.target.value)}
-                                        required
-                                    />
-                                    {errors.manufacturer && <p className="text-sm text-red-500">{errors.manufacturer}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="oem_number">OEM Number</Label>
-                                    <Input
-                                        id="oem_number"
-                                        value={data.oem_number}
-                                        onChange={(e) => setData('oem_number', e.target.value)}
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="location">Storage Location</Label>
-                                    <Input
-                                        id="location"
-                                        value={data.location}
-                                        onChange={(e) => setData('location', e.target.value)}
-                                        placeholder="e.g., Aisle 1, Shelf B"
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="price">Selling Price ($) *</Label>
+                                <FormField label="Selling Price ($)" required>
                                     <Input
                                         id="price"
                                         type="number"
@@ -144,12 +222,23 @@ export default function PartsEdit({ part }: PartsEditProps) {
                                         value={data.price}
                                         onChange={(e) => setData('price', e.target.value)}
                                         required
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            w-full
+                                            border-primary/20
+                                        "
                                     />
-                                    {errors.price && <p className="text-sm text-red-500">{errors.price}</p>}
-                                </div>
+                                    {errors.price && (
+                                        <p className="text-xs text-destructive font-medium mt-1">{errors.price}</p>
+                                    )}
+                                </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="cost">Cost Price ($) *</Label>
+                                <FormField label="Cost Price ($)" required>
                                     <Input
                                         id="cost"
                                         type="number"
@@ -158,12 +247,31 @@ export default function PartsEdit({ part }: PartsEditProps) {
                                         value={data.cost}
                                         onChange={(e) => setData('cost', e.target.value)}
                                         required
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            w-full
+                                        "
                                     />
-                                    {errors.cost && <p className="text-sm text-red-500">{errors.cost}</p>}
-                                </div>
+                                    {errors.cost && (
+                                        <p className="text-xs text-destructive font-medium mt-1">{errors.cost}</p>
+                                    )}
+                                </FormField>
+                            </div>
+                        </FormCard>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="stock_quantity">Current Stock *</Label>
+                        <FormCard 
+                            title="Inventory Management"
+                            icon={<Boxes className="h-4 w-4" />}
+                            iconColor="text-blue-600 dark:text-blue-500"
+                            contentClassName="space-y-4"
+                        >
+                            <div className="grid grid-cols-2 gap-4">
+                                <FormField label="Current Stock" required>
                                     <Input
                                         id="stock_quantity"
                                         type="number"
@@ -171,12 +279,22 @@ export default function PartsEdit({ part }: PartsEditProps) {
                                         value={data.stock_quantity}
                                         onChange={(e) => setData('stock_quantity', e.target.value)}
                                         required
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            w-full
+                                        "
                                     />
-                                    {errors.stock_quantity && <p className="text-sm text-red-500">{errors.stock_quantity}</p>}
-                                </div>
+                                    {errors.stock_quantity && (
+                                        <p className="text-xs text-destructive font-medium mt-1">{errors.stock_quantity}</p>
+                                    )}
+                                </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="min_stock_level">Minimum Stock Level *</Label>
+                                <FormField label="Minimum Stock Level" required>
                                     <Input
                                         id="min_stock_level"
                                         type="number"
@@ -184,82 +302,181 @@ export default function PartsEdit({ part }: PartsEditProps) {
                                         value={data.min_stock_level}
                                         onChange={(e) => setData('min_stock_level', e.target.value)}
                                         required
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            w-full
+                                        "
                                     />
-                                    {errors.min_stock_level && <p className="text-sm text-red-500">{errors.min_stock_level}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="max_stock_level">Maximum Stock Level *</Label>
-                                    <Input
-                                        id="max_stock_level"
-                                        type="number"
-                                        min="0"
-                                        value={data.max_stock_level}
-                                        onChange={(e) => setData('max_stock_level', e.target.value)}
-                                        required
-                                    />
-                                    {errors.max_stock_level && <p className="text-sm text-red-500">{errors.max_stock_level}</p>}
-                                </div>
-
-                                <div className="space-y-2 col-span-2">
-                                    <Label>Vehicle Compatibility</Label>
-                                    <div className="grid grid-cols-4 gap-2">
-                                        <Input
-                                            placeholder="Make (e.g., Toyota)"
-                                            value={data.vehicle_make}
-                                            onChange={(e) => setData('vehicle_make', e.target.value)}
-                                        />
-                                        <Input
-                                            placeholder="Model (e.g., Camry)"
-                                            value={data.vehicle_model}
-                                            onChange={(e) => setData('vehicle_model', e.target.value)}
-                                        />
-                                        <Input
-                                            placeholder="Year From"
-                                            value={data.vehicle_year_from}
-                                            onChange={(e) => setData('vehicle_year_from', e.target.value)}
-                                        />
-                                        <Input
-                                            placeholder="Year To"
-                                            value={data.vehicle_year_to}
-                                            onChange={(e) => setData('vehicle_year_to', e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2 col-span-2">
-                                    <Label htmlFor="description">Description</Label>
-                                    <Textarea
-                                        id="description"
-                                        value={data.description}
-                                        onChange={(e) => setData('description', e.target.value)}
-                                        rows={3}
-                                    />
-                                </div>
-
-                                <div className="space-y-2 col-span-2">
-                                    <Label htmlFor="notes">Notes</Label>
-                                    <Textarea
-                                        id="notes"
-                                        value={data.notes}
-                                        onChange={(e) => setData('notes', e.target.value)}
-                                        rows={3}
-                                    />
-                                </div>
+                                    {errors.min_stock_level && (
+                                        <p className="text-xs text-destructive font-medium mt-1">{errors.min_stock_level}</p>
+                                    )}
+                                </FormField>
                             </div>
-                        </CardContent>
-                        <CardFooter className="flex justify-end space-x-2">
-                            <Button variant="outline" asChild>
-                                <Link href={`/parts/${part.id}`}>Cancel</Link>
-                            </Button>
-                            <Button type="submit" disabled={processing}>
-                                <Save className="mr-2 h-4 w-4" />
-                                Update Part
-                            </Button>
-                        </CardFooter>
-                    </Card>
+
+                            <FormField label="Maximum Stock Level" required>
+                                <Input
+                                    id="max_stock_level"
+                                    type="number"
+                                    min="0"
+                                    value={data.max_stock_level}
+                                    onChange={(e) => setData('max_stock_level', e.target.value)}
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                                {errors.max_stock_level && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.max_stock_level}</p>
+                                )}
+                            </FormField>
+                        </FormCard>
+                    </div>
+
+                    {/* Vehicle Compatibility */}
+                    <FormCard 
+                        title="Vehicle Compatibility"
+                        icon={<Truck className="h-4 w-4" />}
+                        iconColor="text-amber-600 dark:text-amber-500"
+                        contentClassName="space-y-4"
+                    >
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <FormField label="Make">
+                                <Input
+                                    placeholder="Toyota"
+                                    value={data.vehicle_make}
+                                    onChange={(e) => setData('vehicle_make', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="Model">
+                                <Input
+                                    placeholder="Camry"
+                                    value={data.vehicle_model}
+                                    onChange={(e) => setData('vehicle_model', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="Year From">
+                                <Input
+                                    placeholder="2018"
+                                    value={data.vehicle_year_from}
+                                    onChange={(e) => setData('vehicle_year_from', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="Year To">
+                                <Input
+                                    placeholder="2024"
+                                    value={data.vehicle_year_to}
+                                    onChange={(e) => setData('vehicle_year_to', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+                        </div>
+                    </FormCard>
+
+                    {/* Additional Information */}
+                    <FormCard 
+                        title="Additional Information"
+                        icon={<Info className="h-4 w-4" />}
+                        iconColor="text-purple-600 dark:text-purple-500"
+                        contentClassName="space-y-4"
+                    >
+                        <FormField label="Description">
+                            <Textarea
+                                id="description"
+                                value={data.description}
+                                onChange={(e) => setData('description', e.target.value)}
+                                rows={3}
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full 
+                                    min-h-[100px]
+                                    resize-y
+                                "
+                            />
+                        </FormField>
+
+                        <FormField label="Notes">
+                            <Textarea
+                                id="notes"
+                                value={data.notes}
+                                onChange={(e) => setData('notes', e.target.value)}
+                                rows={3}
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full 
+                                    min-h-[100px]
+                                    resize-y
+                                "
+                            />
+                        </FormField>
+                    </FormCard>
+
+                    {/* Action Buttons */}
+                    <ActionButtons 
+                        cancelUrl={`/parts/${part.id}`}
+                        submitLabel="Update Part"
+                        isSubmitting={processing}
+                    />
                 </form>
-            </div>
+            </PageContainer>
         </AppLayout>
     );
 }

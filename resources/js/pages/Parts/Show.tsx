@@ -2,23 +2,32 @@ import { Head, Link, router } from '@inertiajs/react';
 import { PageProps, Part } from '@/types';
 import AppLayout from '@/layouts/app-layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { 
-    ArrowLeft, 
     Edit, 
     Package, 
     DollarSign, 
     Truck,
     History,
     AlertTriangle,
-    Plus
+    Plus,
+    Minus,
+    TrendingUp,
+    TrendingDown,
+    Info
 } from 'lucide-react';
+import {
+    ShowPageLayout,
+    ShowPageCard,
+    InfoGrid,
+    StatusBanner,
+    HistoryList
+} from '@/components/layouts/show';
 
 interface PartsShowProps extends PageProps {
     part: Part & {
-        inventory_transactions: Array<{
+        inventory_transactions?: Array<{
             id: number;
             type: string;
             quantity: number;
@@ -29,10 +38,44 @@ interface PartsShowProps extends PageProps {
 }
 
 export default function PartsShow({ part }: PartsShowProps) {
+    // Helper functions to safely format numbers
+    const formatCurrency = (value: any): string => {
+        const num = parseFloat(value);
+        if (isNaN(num)) return '0.00';
+        return num.toFixed(2);
+    };
+
+    const calculateProfitMargin = (price: any, cost: any): string => {
+        const priceNum = parseFloat(price);
+        const costNum = parseFloat(cost);
+        
+        if (isNaN(priceNum) || isNaN(costNum) || costNum === 0) return '0.0';
+        
+        return ((priceNum - costNum) / costNum * 100).toFixed(1);
+    };
+
+    const calculateProfit = (price: any, cost: any): string => {
+        const priceNum = parseFloat(price);
+        const costNum = parseFloat(cost);
+        
+        if (isNaN(priceNum) || isNaN(costNum)) return '0.00';
+        
+        return (priceNum - costNum).toFixed(2);
+    };
+
+    const calculateStockValue = (quantity: number, cost: any): string => {
+        const costNum = parseFloat(cost);
+        if (isNaN(costNum)) return '0.00';
+        
+        return (quantity * costNum).toFixed(2);
+    };
+
     const handleAdjustStock = () => {
         const quantity = prompt('Enter quantity to add/remove (use negative for removal):');
         if (quantity) {
             const numQuantity = parseInt(quantity);
+            if (isNaN(numQuantity)) return;
+            
             const type = numQuantity > 0 ? 'in' : 'out';
             
             router.post('/inventory/adjust', {
@@ -44,257 +87,258 @@ export default function PartsShow({ part }: PartsShowProps) {
         }
     };
 
+    // Check stock status
+    const isLowStock = part.stock_quantity <= part.min_stock_level;
+    const isOutOfStock = part.stock_quantity === 0;
+    const isOverStock = part.max_stock_level && part.stock_quantity >= part.max_stock_level;
+
+    // Prepare status banners
+    const statusBanners: React.ReactNode[] = [];
+    
+    if (isOutOfStock) {
+        statusBanners.push(
+            <StatusBanner
+                key="out-of-stock"
+                type="error"
+                message={`This part is out of stock! Minimum level is ${part.min_stock_level}.`}
+                actions={[
+                    {
+                        label: 'Order More',
+                        onClick: () => {
+                            router.visit(`/purchase-orders/create?part_id=${part.id}`);
+                        }
+                    },
+                    {
+                        label: 'Adjust Stock',
+                        onClick: handleAdjustStock
+                    }
+                ]}
+            />
+        );
+    } else if (isLowStock) {
+        statusBanners.push(
+            <StatusBanner
+                key="low-stock"
+                type="warning"
+                message={`Low stock alert! Current stock (${part.stock_quantity}) is below minimum level (${part.min_stock_level}).`}
+                actions={[
+                    {
+                        label: 'Order More',
+                        onClick: () => {
+                            router.visit(`/purchase-orders/create?part_id=${part.id}`);
+                        }
+                    },
+                    {
+                        label: 'Adjust Stock',
+                        onClick: handleAdjustStock
+                    }
+                ]}
+            />
+        );
+    }
+    
+    if (isOverStock) {
+        statusBanners.push(
+            <StatusBanner
+                key="over-stock"
+                type="info"
+                message={`Stock level (${part.stock_quantity}) has reached maximum capacity (${part.max_stock_level}). Consider reviewing inventory levels.`}
+            />
+        );
+    }
+
+    // Prepare transaction history for HistoryList
+    const historyItems = (part.inventory_transactions || []).map((transaction) => ({
+        id: transaction.id,
+        icon: transaction.type === 'in' ? 
+            <TrendingUp className="h-5 w-5 text-green-500" /> :
+            <TrendingDown className="h-5 w-5 text-red-500" />,
+        title: transaction.type === 'in' ? 'Stock Added' : 'Stock Removed',
+        subtitle: new Date(transaction.created_at).toLocaleString(),
+        metadata: transaction.notes,
+        status: transaction.type === 'in' ? 'completed' : 'pending',
+        statusColor: transaction.type === 'in' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
+        date: new Date(transaction.created_at).toLocaleDateString(),
+        actions: [
+            {
+                label: 'Details',
+                onClick: () => {
+                    // Navigate to transaction details
+                    router.visit(`/inventory/transactions/${transaction.id}`);
+                },
+                variant: 'ghost' as const
+            }
+        ]
+    }));
+
     return (
         <AppLayout>
-            <Head title={`${part.name}`} />
+            <Head title={part.name} />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-4">
-                        <Button variant="outline" size="icon" asChild>
-                            <Link href="/parts">
-                                <ArrowLeft className="h-4 w-4" />
-                            </Link>
-                        </Button>
-                        <div>
-                            <h2 className="text-3xl font-bold tracking-tight">{part.name}</h2>
-                            <p className="text-muted-foreground">
-                                Part #: {part.part_number} | OEM: {part.oem_number || 'N/A'}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex space-x-2">
-                        <Button variant="outline" onClick={handleAdjustStock}>
-                            <Package className="mr-2 h-4 w-4" />
-                            Adjust Stock
-                        </Button>
-                        <Button asChild>
-                            <Link href={`/parts/${part.id}/edit`}>
-                                <Edit className="mr-2 h-4 w-4" />
-                                Edit Part
-                            </Link>
-                        </Button>
-                    </div>
+            <ShowPageLayout
+                title={part.name}
+                subtitle={`Part #: ${part.part_number} | OEM: ${part.oem_number || 'N/A'} | Stock: ${part.stock_quantity} ${part.unit || 'units'}`}
+                backUrl="/parts"
+                statusBanners={statusBanners}
+                actions={[
+                    {
+                        label: "Adjust Stock",
+                        onClick: handleAdjustStock,
+                        icon: <Package className="h-4 w-4" />,
+                        variant: "outline"
+                    },
+                    {
+                        label: "Edit Part",
+                        href: `/parts/${part.id}/edit`,
+                        icon: <Edit className="h-4 w-4" />
+                    }
+                ]}
+            >
+                {/* Stock Information Grid */}
+                <div className="grid gap-6 md:grid-cols-3">
+                    <ShowPageCard title="Stock Information">
+                        <InfoGrid
+                            items={[
+                                { 
+                                    label: "Current Stock", 
+                                    value: part.stock_quantity,
+                                    className: isLowStock ? 'text-yellow-600 dark:text-yellow-400 font-bold' : ''
+                                },
+                                { label: "Minimum Level", value: part.min_stock_level },
+                                { label: "Maximum Level", value: part.max_stock_level || 'Not set' },
+                                { label: "Location", value: part.location || 'Not specified' },
+                                { label: "Unit", value: part.unit || 'each' }
+                            ]}
+                            columns={1}
+                        />
+                    </ShowPageCard>
+
+                    <ShowPageCard title="Pricing">
+                        <InfoGrid
+                            items={[
+                                { label: "Cost Price", value: `$${formatCurrency(part.cost)}` },
+                                { label: "Selling Price", value: `$${formatCurrency(part.price)}` },
+                                { 
+                                    label: "Profit Margin", 
+                                    value: (
+                                        <span className="text-green-600 dark:text-green-400">
+                                            ${calculateProfit(part.price, part.cost)} 
+                                            ({calculateProfitMargin(part.price, part.cost)}%)
+                                        </span>
+                                    )
+                                },
+                                { label: "Stock Value", value: `$${calculateStockValue(part.stock_quantity, part.cost)}` }
+                            ]}
+                            columns={1}
+                        />
+                    </ShowPageCard>
+
+                    <ShowPageCard title="Vehicle Compatibility">
+                        {part.vehicle_make ? (
+                            <InfoGrid
+                                items={[
+                                    { label: "Make", value: part.vehicle_make },
+                                    { label: "Model", value: part.vehicle_model || 'All Models' },
+                                    ...(part.vehicle_year_from || part.vehicle_year_to ? [{
+                                        label: "Years",
+                                        value: `${part.vehicle_year_from || 'Any'} - ${part.vehicle_year_to || 'Any'}`
+                                    }] : [])
+                                ]}
+                                columns={1}
+                            />
+                        ) : (
+                            <p className="text-muted-foreground dark:text-gray-400">Universal Part - Compatible with all vehicles</p>
+                        )}
+                    </ShowPageCard>
                 </div>
 
-                {/* Stock Status Banner */}
-                {part.stock_quantity <= part.min_stock_level && (
-                    <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4">
-                        <div className="flex">
-                            <AlertTriangle className="h-5 w-5 text-yellow-400" />
-                            <p className="ml-3 text-sm text-yellow-700">
-                                Low stock alert! Current stock ({part.stock_quantity}) is below minimum level ({part.min_stock_level}).
-                                {part.stock_quantity === 0 && ' This item is out of stock!'}
-                            </p>
-                        </div>
-                    </div>
-                )}
-
-                {/* Details Grid */}
-                <div className="grid gap-4 md:grid-cols-3">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg flex items-center">
-                                <Package className="mr-2 h-5 w-5" />
-                                Stock Information
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="space-y-2">
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Current Stock:</dt>
-                                    <dd className={`font-bold ${
-                                        part.stock_quantity <= part.min_stock_level ? 'text-yellow-600' : ''
-                                    }`}>
-                                        {part.stock_quantity}
-                                    </dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Minimum Level:</dt>
-                                    <dd>{part.min_stock_level}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Maximum Level:</dt>
-                                    <dd>{part.max_stock_level}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Location:</dt>
-                                    <dd>{part.location || 'Not specified'}</dd>
-                                </div>
-                            </dl>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg flex items-center">
-                                <DollarSign className="mr-2 h-5 w-5" />
-                                Pricing
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="space-y-2">
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Cost Price:</dt>
-                                    <dd>${part.cost.toFixed(2)}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Selling Price:</dt>
-                                    <dd>${part.price.toFixed(2)}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Profit Margin:</dt>
-                                    <dd className="text-green-600">
-                                        ${(part.price - part.cost).toFixed(2)} 
-                                        ({((part.price - part.cost) / part.cost * 100).toFixed(1)}%)
-                                    </dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Stock Value:</dt>
-                                    <dd>${(part.stock_quantity * part.cost).toFixed(2)}</dd>
-                                </div>
-                            </dl>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg flex items-center">
-                                <Truck className="mr-2 h-5 w-5" />
-                                Vehicle Compatibility
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            {part.vehicle_make ? (
-                                <dl className="space-y-2">
-                                    <div className="flex justify-between">
-                                        <dt className="text-muted-foreground">Make:</dt>
-                                        <dd>{part.vehicle_make}</dd>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <dt className="text-muted-foreground">Model:</dt>
-                                        <dd>{part.vehicle_model || 'All'}</dd>
-                                    </div>
-                                    {(part.vehicle_year_from || part.vehicle_year_to) && (
-                                        <div className="flex justify-between">
-                                            <dt className="text-muted-foreground">Years:</dt>
-                                            <dd>
-                                                {part.vehicle_year_from || 'Any'} - {part.vehicle_year_to || 'Any'}
-                                            </dd>
-                                        </div>
-                                    )}
-                                </dl>
-                            ) : (
-                                <p className="text-muted-foreground">Universal Part</p>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Tabs */}
-                <Tabs defaultValue="transactions" className="space-y-4">
-                    <TabsList>
-                        <TabsTrigger value="transactions">
-                            <History className="mr-2 h-4 w-4" />
-                            Transaction History
-                        </TabsTrigger>
-                        <TabsTrigger value="details">
-                            <Package className="mr-2 h-4 w-4" />
-                            Details
-                        </TabsTrigger>
-                    </TabsList>
-
-                    <TabsContent value="transactions">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Stock Movements</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                {part.inventory_transactions && part.inventory_transactions.length > 0 ? (
-                                    <div className="space-y-4">
-                                        {part.inventory_transactions.map((transaction) => (
-                                            <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
-                                                <div className="flex items-center space-x-4">
-                                                    {transaction.type === 'in' ? (
-                                                        <Plus className="h-5 w-5 text-green-500" />
-                                                    ) : (
-                                                        <Package className="h-5 w-5 text-red-500" />
-                                                    )}
-                                                    <div>
-                                                        <p className="font-medium">
-                                                            {transaction.type === 'in' ? 'Stock Added' : 'Stock Removed'}
-                                                        </p>
-                                                        <p className="text-sm text-muted-foreground">
-                                                            {new Date(transaction.created_at).toLocaleString()}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="text-right">
-                                                    <p className={`font-bold ${
-                                                        transaction.type === 'in' ? 'text-green-600' : 'text-red-600'
-                                                    }`}>
-                                                        {transaction.type === 'in' ? '+' : '-'}{transaction.quantity}
-                                                    </p>
-                                                    {transaction.notes && (
-                                                        <p className="text-xs text-muted-foreground">{transaction.notes}</p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <p className="text-muted-foreground">No transaction history available.</p>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-
-                    <TabsContent value="details">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Part Details</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <dl className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <dt className="text-sm text-muted-foreground">Manufacturer</dt>
-                                        <dd className="font-medium">{part.manufacturer}</dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-sm text-muted-foreground">Category</dt>
-                                        <dd className="font-medium capitalize">{part.category}</dd>
-                                    </div>
-                                    <div className="col-span-2">
-                                        <dt className="text-sm text-muted-foreground">Description</dt>
-                                        <dd className="mt-1">{part.description || 'No description available.'}</dd>
-                                    </div>
-                                    {part.notes && (
-                                        <div className="col-span-2">
-                                            <dt className="text-sm text-muted-foreground">Notes</dt>
-                                            <dd className="mt-1 whitespace-pre-wrap">{part.notes}</dd>
-                                        </div>
-                                    )}
-                                </dl>
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-                </Tabs>
-
-                {/* Quick Actions */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Quick Actions</CardTitle>
-                    </CardHeader>
-                    <CardContent className="flex space-x-4">
-                        <Button variant="outline" asChild>
-                            <Link href={`/inventory/part-transactions/${part.id}`}>
+                {/* Tabs for additional information */}
+                <div className="space-y-4">
+                    <Tabs defaultValue="transactions" className="space-y-4">
+                        <TabsList className="dark:bg-gray-800">
+                            <TabsTrigger value="transactions" className="dark:data-[state=active]:bg-gray-700">
                                 <History className="mr-2 h-4 w-4" />
-                                View All Transactions
-                            </Link>
-                        </Button>
-                    </CardContent>
-                </Card>
-            </div>
+                                Transaction History
+                            </TabsTrigger>
+                            <TabsTrigger value="details" className="dark:data-[state=active]:bg-gray-700">
+                                <Info className="mr-2 h-4 w-4" />
+                                Part Details
+                            </TabsTrigger>
+                        </TabsList>
+
+                        <TabsContent value="transactions">
+                            <ShowPageCard title="Stock Movements">
+                                <HistoryList
+                                    items={historyItems}
+                                    emptyMessage="No transaction history available for this part."
+                                    emptyIcon={<Package className="h-12 w-12 text-muted-foreground" />}
+                                />
+                                {part.inventory_transactions && part.inventory_transactions.length > 0 && (
+                                    <div className="mt-4 text-center">
+                                        <Button variant="outline" asChild>
+                                            <Link href={`/inventory/part-transactions/${part.id}`}>
+                                                View All Transactions
+                                            </Link>
+                                        </Button>
+                                    </div>
+                                )}
+                            </ShowPageCard>
+                        </TabsContent>
+
+                        <TabsContent value="details">
+                            <ShowPageCard title="Part Details">
+                                <div className="space-y-6">
+                                    <InfoGrid
+                                        items={[
+                                            { label: "Manufacturer", value: part.manufacturer },
+                                            { label: "Category", value: part.category?.replace('_', ' ') || 'Uncategorized' },
+                                            { label: "Part Number", value: part.part_number, copyable: true },
+                                            { label: "OEM Number", value: part.oem_number || 'N/A', copyable: true }
+                                        ]}
+                                        columns={2}
+                                    />
+                                    
+                                    {part.description && (
+                                        <div>
+                                            <h4 className="text-sm font-medium text-muted-foreground dark:text-gray-400 mb-2">Description</h4>
+                                            <p className="text-sm dark:text-gray-300">{part.description}</p>
+                                        </div>
+                                    )}
+                                    
+                                    {part.notes && (
+                                        <div>
+                                            <h4 className="text-sm font-medium text-muted-foreground dark:text-gray-400 mb-2">Notes</h4>
+                                            <p className="text-sm whitespace-pre-wrap dark:text-gray-300">{part.notes}</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </ShowPageCard>
+                        </TabsContent>
+                    </Tabs>
+                </div>
+
+                {/* Quick Actions Card - Only show if there are additional actions needed */}
+                {(part.inventory_transactions && part.inventory_transactions.length > 0) && (
+                    <ShowPageCard title="Quick Actions">
+                        <div className="flex flex-wrap gap-4">
+                            <Button variant="outline" asChild>
+                                <Link href={`/inventory/part-transactions/${part.id}`}>
+                                    <History className="mr-2 h-4 w-4" />
+                                    Full Transaction History
+                                </Link>
+                            </Button>
+                            {part.manufacturer && (
+                                <Button variant="outline" asChild>
+                                    <Link href={`/parts?manufacturer=${part.manufacturer}`}>
+                                        <Package className="mr-2 h-4 w-4" />
+                                        View Other {part.manufacturer} Parts
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
+                    </ShowPageCard>
+                )}
+            </ShowPageLayout>
         </AppLayout>
     );
 }

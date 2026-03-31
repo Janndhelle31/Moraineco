@@ -1,276 +1,376 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { PageProps, Part } from '@/types';
+import { Head, router } from '@inertiajs/react';
+import { PageProps } from '@/types';
 import AppLayout from '@/layouts/app-layout';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { 
-    Table, 
-    TableBody, 
-    TableCell, 
-    TableHead, 
-    TableHeader, 
-    TableRow 
-} from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { 
-    Plus, 
-    Search, 
-    Eye, 
-    Package, 
-    AlertTriangle, 
-    DollarSign,
-    Filter,
-    Download
-} from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Download, Loader2, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { useLocalStorage } from '@/components/pages/use-local-storage';
+import { ViewMode } from '@/components/view-toggle';
+
+// Import reusable components
+import { PageHeader } from '@/components/layouts/index/page-header';
+import { StatusGrid } from '@/components/layouts/index/status-grid';
+import { DataTableLayout } from '@/components/layouts/index/data-table-layout';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/status-badge';
+
+// Import inventory-specific components
+import { INVENTORY_STATUS_CONFIG, InventoryStatus } from '@/components/inventory/inventory-status-config';
+import { InventorySummaryCards } from '@/components/inventory/inventory-summary-cards';
+import { InventoryGridView } from '@/components/inventory/inventory-grid-view';
+import { InventoryListView } from '@/components/inventory/inventory-list-view';
+import { ReorderSuggestions } from '@/components/inventory/reorder-suggestions';
+import { getInventoryFilterOptions } from '@/components/inventory/inventory-filters';
+
+interface PartWithExtras {
+    id: number;
+    name: string;
+    part_number?: string;
+    manufacturer?: string;
+    category?: string;
+    stock_quantity: number;
+    min_stock_level?: number;
+    max_stock_level?: number;
+    price?: number;
+    stock_value?: number;
+    location?: string;
+    monthly_usage?: number;
+    yearly_usage?: number;
+    lead_time_days?: number;
+    reorder_point?: number;
+    economic_order_quantity?: number;
+    last_ordered_date?: string;
+}
 
 interface InventoryIndexProps extends PageProps {
     parts: {
-        data: Part[];
+        data: PartWithExtras[];
         current_page: number;
         last_page: number;
+        per_page: number;
         total: number;
+        from: number;
+        to: number;
     };
     summary: {
         total_parts: number;
         total_value: number;
         low_stock_count: number;
         out_of_stock_count: number;
+        overstock_count: number;
         reorder_suggestions: Array<{
-            part: Part;
+            part: PartWithExtras;
             current_stock: number;
             suggested_order: number;
             estimated_cost: number;
+            priority: 'high' | 'medium' | 'low';
         }>;
     };
     filters: {
         search?: string;
         category?: string;
         stock_status?: string;
+        location?: string;
     };
+    statusCounts?: {
+        in_stock: number;
+        low_stock: number;
+        out_of_stock: number;
+        overstock: number;
+        reorder: number;
+    };
+    categories?: Array<{ value: string; label: string }>;
+    locations?: Array<{ value: string; label: string }>;
 }
 
-export default function InventoryIndex({ parts, summary, filters }: InventoryIndexProps) {
+// Helper function to safely format currency
+const formatCurrency = (value: any): string => {
+    if (value === null || value === undefined) return '0.00';
+    const num = Number(value);
+    return isNaN(num) ? '0.00' : num.toFixed(2);
+};
+
+// Helper function to safely get stock status
+const getStockStatus = (part: PartWithExtras): InventoryStatus => {
+    if (part.stock_quantity <= 0) {
+        return 'out_of_stock';
+    }
+    if (part.stock_quantity <= (part.min_stock_level || 0)) {
+        return 'low_stock';
+    }
+    if (part.stock_quantity >= (part.max_stock_level || 9999)) {
+        return 'overstock';
+    }
+    if (part.reorder_point && part.stock_quantity <= part.reorder_point) {
+        return 'reorder';
+    }
+    return 'in_stock';
+};
+
+const getStockTrend = (part: PartWithExtras) => {
+    if (part.monthly_usage && part.stock_quantity) {
+        const monthsOfStock = part.stock_quantity / part.monthly_usage;
+        if (monthsOfStock > 6) {
+            return { icon: TrendingUp, color: 'text-blue-500 dark:text-blue-400', label: 'High stock' };
+        } else if (monthsOfStock < 1) {
+            return { icon: TrendingDown, color: 'text-amber-500 dark:text-amber-400', label: 'Low stock' };
+        }
+    }
+    return { icon: Minus, color: 'text-gray-500 dark:text-gray-400', label: 'Stable' };
+};
+
+export default function InventoryIndex({ 
+    parts, 
+    summary, 
+    filters, 
+    statusCounts, 
+    categories = [], 
+    locations = [] 
+}: InventoryIndexProps) {
     const [search, setSearch] = useState(filters.search || '');
+    const [categoryFilter, setCategoryFilter] = useState(filters.category || 'all');
+    const [stockStatusFilter, setStockStatusFilter] = useState(filters.stock_status || 'all');
+    const [locationFilter, setLocationFilter] = useState(filters.location || 'all');
+    const [isSearching, setIsSearching] = useState(false);
+    const [viewMode, setViewMode] = useLocalStorage<ViewMode>('inventory-view', 'list');
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        router.get('/inventory', { search }, { preserveState: true });
+    // Helper functions
+    const getStatusBadge = (part: PartWithExtras) => {
+        const status = getStockStatus(part);
+        const config = INVENTORY_STATUS_CONFIG[status] || INVENTORY_STATUS_CONFIG.in_stock;
+        return <StatusBadge status={status} config={config} variant="badge" />;
     };
 
-    const getStockBadge = (part: Part) => {
-        if (part.stock_quantity <= 0) {
-            return <Badge variant="destructive">Out of Stock</Badge>;
-        }
-        if (part.stock_quantity <= part.min_stock_level) {
-            return <Badge variant="warning" className="bg-yellow-100 text-yellow-800">Low Stock</Badge>;
-        }
-        return <Badge variant="success" className="bg-green-100 text-green-800">In Stock</Badge>;
+    const getStatusPill = (part: PartWithExtras) => {
+        const status = getStockStatus(part);
+        const config = INVENTORY_STATUS_CONFIG[status] || INVENTORY_STATUS_CONFIG.in_stock;
+        return <StatusBadge status={status} config={config} variant="pill" />;
     };
+
+    const handlePageChange = (page: number) => {
+        handleFilterChange({ page });
+    };
+
+    // Handle search with debounce
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (search !== filters.search) {
+                handleFilterChange();
+            }
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [search, filters.search]);
+
+    const handleFilterChange = (additionalParams = {}) => {
+        setIsSearching(true);
+        const params: any = {
+            search: search || undefined,
+            category: categoryFilter !== 'all' ? categoryFilter : undefined,
+            stock_status: stockStatusFilter !== 'all' ? stockStatusFilter : undefined,
+            location: locationFilter !== 'all' ? locationFilter : undefined,
+            ...additionalParams,
+        };
+
+        Object.keys(params).forEach(key => params[key] === undefined && delete params[key]);
+
+        router.get('/inventory', params, {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: () => setIsSearching(false),
+        });
+    };
+
+    const handleCategoryChange = (value: string) => {
+        setCategoryFilter(value);
+        handleFilterChange({ category: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const handleStockStatusChange = (value: string) => {
+        setStockStatusFilter(value);
+        handleFilterChange({ stock_status: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const handleLocationChange = (value: string) => {
+        setLocationFilter(value);
+        handleFilterChange({ location: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const clearFilters = () => {
+        setSearch('');
+        setCategoryFilter('all');
+        setStockStatusFilter('all');
+        setLocationFilter('all');
+        router.get('/inventory', {}, { preserveState: true });
+    };
+
+    const activeFiltersCount = [
+        search && 'search',
+        categoryFilter !== 'all' && 'category',
+        stockStatusFilter !== 'all' && 'stock_status',
+        locationFilter !== 'all' && 'location',
+    ].filter(Boolean).length;
+
+    // Action handlers
+    const handleViewTransactions = (partId: number) => {
+        router.get(`/inventory/part-transactions/${partId}`);
+    };
+
+    const handleEdit = (partId: number) => {
+        router.get(`/parts/${partId}/edit`);
+    };
+
+    const handleDuplicate = (partId: number) => {
+        router.post(`/parts/${partId}/duplicate`);
+    };
+
+    const handleReorder = (partId: number) => {
+        router.post(`/inventory/reorder/${partId}`);
+    };
+
+    const handleAdjustStock = (partId: number) => {
+        router.get(`/inventory/adjust/${partId}`);
+    };
+
+    const handlePrintLabel = (partId: number) => {
+        router.get(`/inventory/print-label/${partId}`);
+    };
+
+    const handleExport = () => {
+        router.get('/inventory/export', { ...filters });
+    };
+
+    const filterOptions = getInventoryFilterOptions(categories, locations);
+
+    // Safe check for parts data
+    if (!parts || !parts.data) {
+        return (
+            <AppLayout>
+                <div className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+                    <Loader2 className="h-8 w-8 animate-spin text-gray-500 dark:text-gray-400" />
+                </div>
+            </AppLayout>
+        );
+    }
 
     return (
         <AppLayout>
             <Head title="Inventory Management" />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-3xl font-bold tracking-tight">Inventory Management</h2>
-                    <div className="flex space-x-2">
-                        <Button variant="outline">
+            <div className="flex-1 space-y-4 p-3 sm:p-4 md:p-6 lg:p-8 pt-6 bg-gray-50 dark:bg-gray-950">
+                {/* Header */}
+                <PageHeader
+                    title="Inventory Management"
+                    description="Track and manage parts inventory, stock levels, and reorder points"
+                    actions={
+                        <Button variant="outline" onClick={handleExport} className="dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700">
                             <Download className="mr-2 h-4 w-4" />
-                            Export
+                            <span className="hidden sm:inline">Export</span>
                         </Button>
-                        <Button asChild>
-                            <Link href="/parts/create">
-                                <Plus className="mr-2 h-4 w-4" />
-                                Add Part
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
+                    }
+                    createButton={{
+                        href: '/parts/create',
+                        label: 'Add Part',
+                        mobileLabel: 'Add',
+                    }}
+                />
 
                 {/* Summary Cards */}
-                <div className="grid gap-4 md:grid-cols-4">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total Parts</CardTitle>
-                            <Package className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{summary.total_parts}</div>
-                        </CardContent>
-                    </Card>
+                <InventorySummaryCards summary={summary} />
 
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Inventory Value</CardTitle>
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">
-                                ${summary.total_value.toLocaleString()}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
-                            <AlertTriangle className="h-4 w-4 text-yellow-500" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-yellow-600">
-                                {summary.low_stock_count}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Out of Stock</CardTitle>
-                            <AlertTriangle className="h-4 w-4 text-red-500" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-red-600">
-                                {summary.out_of_stock_count}
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                {/* Stock Status Cards */}
+                {statusCounts && (
+                    <StatusGrid
+                        statusConfigs={INVENTORY_STATUS_CONFIG}
+                        counts={statusCounts}
+                        activeStatus={stockStatusFilter !== 'all' ? stockStatusFilter : undefined}
+                        onStatusClick={handleStockStatusChange}
+                    />
+                )}
 
                 {/* Main Inventory Table */}
-                <Card>
-                    <CardHeader>
-                        <div className="flex items-center justify-between">
-                            <CardTitle>Parts Inventory</CardTitle>
-                            <form onSubmit={handleSearch} className="flex w-full max-w-sm items-center space-x-2">
-                                <Input
-                                    type="text"
-                                    placeholder="Search parts..."
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                />
-                                <Button type="submit" size="icon">
-                                    <Search className="h-4 w-4" />
-                                </Button>
-                            </form>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Part #</TableHead>
-                                    <TableHead>Name</TableHead>
-                                    <TableHead>Category</TableHead>
-                                    <TableHead>Manufacturer</TableHead>
-                                    <TableHead>Stock</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Price</TableHead>
-                                    <TableHead>Location</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {parts.data.map((part) => (
-                                    <TableRow key={part.id}>
-                                        <TableCell className="font-medium">{part.part_number}</TableCell>
-                                        <TableCell>{part.name}</TableCell>
-                                        <TableCell className="capitalize">{part.category}</TableCell>
-                                        <TableCell>{part.manufacturer}</TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center space-x-2">
-                                                <span className={part.stock_quantity <= part.min_stock_level ? 'font-bold text-yellow-600' : ''}>
-                                                    {part.stock_quantity}
-                                                </span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    / {part.min_stock_level}
-                                                </span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>{getStockBadge(part)}</TableCell>
-                                        <TableCell>${part.price.toFixed(2)}</TableCell>
-                                        <TableCell>{part.location || '-'}</TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex justify-end space-x-2">
-                                                <Button variant="ghost" size="icon" asChild>
-                                                    <Link href={`/inventory/part-transactions/${part.id}`}>
-                                                        <Eye className="h-4 w-4" />
-                                                    </Link>
-                                                </Button>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                <DataTableLayout
+                    title="Parts Inventory"
+                    searchPlaceholder="Search by part #, name, manufacturer..."
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    onSearch={() => handleFilterChange({ page: 1 })}
+                    filters={filterOptions}
+                    filterValues={{
+                        category: categoryFilter,
+                        stock_status: stockStatusFilter,
+                        location: locationFilter,
+                    }}
+                    onFilterChange={(key, value) => {
+                        if (key === 'category') {
+                            setCategoryFilter(value);
+                            handleFilterChange({ category: value !== 'all' ? value : undefined, page: 1 });
+                        } else if (key === 'stock_status') {
+                            setStockStatusFilter(value);
+                            handleFilterChange({ stock_status: value !== 'all' ? value : undefined, page: 1 });
+                        } else if (key === 'location') {
+                            setLocationFilter(value);
+                            handleFilterChange({ location: value !== 'all' ? value : undefined, page: 1 });
+                        }
+                    }}
+                    onClearFilters={clearFilters}
+                    activeFiltersCount={activeFiltersCount}
+                    isSearching={isSearching}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                >
+                    {/* Grid View */}
+                    {viewMode === 'grid' && (
+                        <InventoryGridView
+                            parts={parts.data}
+                            onViewTransactions={handleViewTransactions}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onReorder={handleReorder}
+                            onAdjustStock={handleAdjustStock}
+                            onPrintLabel={handlePrintLabel}
+                            getStatusPill={getStatusPill}
+                            getStockStatus={getStockStatus}
+                            formatCurrency={formatCurrency}
+                        />
+                    )}
 
-                        {/* Pagination */}
-                        <div className="mt-4 flex items-center justify-between">
-                            <p className="text-sm text-muted-foreground">
-                                Showing {parts.data.length} of {parts.total} parts
-                            </p>
-                            <div className="flex space-x-2">
-                                {parts.current_page > 1 && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => router.get('/inventory', { page: parts.current_page - 1 })}
-                                    >
-                                        Previous
-                                    </Button>
-                                )}
-                                {parts.current_page < parts.last_page && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => router.get('/inventory', { page: parts.current_page + 1 })}
-                                    >
-                                        Next
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                    {/* List View */}
+                    {viewMode === 'list' && (
+                        <InventoryListView
+                            parts={parts.data}
+                            onViewTransactions={handleViewTransactions}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onReorder={handleReorder}
+                            onAdjustStock={handleAdjustStock}
+                            onPrintLabel={handlePrintLabel}
+                            getStatusBadge={getStatusBadge}
+                            getStockStatus={getStockStatus}
+                            getStockTrend={getStockTrend}
+                            formatCurrency={formatCurrency}
+                            activeFiltersCount={activeFiltersCount}
+                            onClearFilters={clearFilters}
+                        />
+                    )}
+
+                    {/* Pagination */}
+                    <Pagination
+                        currentPage={parts.current_page}
+                        lastPage={parts.last_page}
+                        total={parts.total}
+                        from={parts.from}
+                        to={parts.to}
+                        onPageChange={handlePageChange}
+                        isDisabled={isSearching}
+                    />
+                </DataTableLayout>
 
                 {/* Reorder Suggestions */}
-                {summary.reorder_suggestions.length > 0 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center">
-                                <AlertTriangle className="mr-2 h-5 w-5 text-yellow-500" />
-                                Reorder Suggestions
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-4">
-                                {summary.reorder_suggestions.map((suggestion) => (
-                                    <div key={suggestion.part.id} className="flex items-center justify-between p-4 border rounded-lg">
-                                        <div>
-                                            <p className="font-medium">{suggestion.part.name}</p>
-                                            <p className="text-sm text-muted-foreground">
-                                                Part #: {suggestion.part.part_number}
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-sm">
-                                                Current: <span className="font-bold text-yellow-600">{suggestion.current_stock}</span>
-                                            </p>
-                                            <p className="text-sm">
-                                                Suggested Order: <span className="font-bold">{suggestion.suggested_order}</span>
-                                            </p>
-                                            <p className="text-xs text-muted-foreground">
-                                                Est. Cost: ${suggestion.estimated_cost.toFixed(2)}
-                                            </p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
+                <ReorderSuggestions
+                    suggestions={summary.reorder_suggestions}
+                    onReorder={handleReorder}
+                    formatCurrency={formatCurrency}
+                />
             </div>
         </AppLayout>
     );

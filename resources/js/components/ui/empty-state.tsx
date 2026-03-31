@@ -1,57 +1,46 @@
-// components/ui/empty-state.tsx
-import { ReactNode } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface EmptyStateProps {
-    icon?: LucideIcon;
+    icon: LucideIcon;
     title: string;
-    description: string;
+    description?: string;
     action?: {
         label: string;
         onClick: () => void;
-        icon?: ReactNode;
     };
-    secondaryAction?: {
-        label: string;
-        onClick: () => void;
-    };
+    showClearFilters?: boolean;
+    onClearFilters?: () => void;
     className?: string;
 }
 
-export function EmptyState({
-    icon: Icon,
-    title,
-    description,
-    action,
-    secondaryAction,
-    className = ''
+export function EmptyState({ 
+    icon: Icon, 
+    title, 
+    description, 
+    action, 
+    showClearFilters, 
+    onClearFilters,
+    className
 }: EmptyStateProps) {
     return (
-        <Card className={className}>
-            <CardContent className="py-12 text-center">
-                {Icon && (
-                    <div className="mx-auto w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
-                        <Icon className="h-8 w-8 text-muted-foreground" />
-                    </div>
+        <div className={cn("text-center py-12", className)}>
+            <div className="flex flex-col items-center justify-center text-gray-500 dark:text-gray-400">
+                <Icon className="h-12 w-12 mb-3 opacity-20" />
+                <p className="text-lg font-medium">{title}</p>
+                {description && <p className="text-sm mt-1">{description}</p>}
+                {showClearFilters && onClearFilters && (
+                    <Button variant="link" onClick={onClearFilters} className="mt-2 text-gray-900 dark:text-gray-100">
+                        Clear all filters
+                    </Button>
                 )}
-                <h3 className="text-lg font-semibold mb-2">{title}</h3>
-                <p className="text-muted-foreground mb-6">{description}</p>
-                <div className="flex gap-2 justify-center">
-                    {action && (
-                        <Button onClick={action.onClick}>
-                            {action.icon}
-                            {action.label}
-                        </Button>
-                    )}
-                    {secondaryAction && (
-                        <Button variant="outline" onClick={secondaryAction.onClick}>
-                            {secondaryAction.label}
-                        </Button>
-                    )}
-                </div>
-            </CardContent>
-        </Card>
+                {action && (
+                    <Button onClick={action.onClick} className="mt-4">
+                        {action.label}
+                    </Button>
+                )}
+            </div>
+        </div>
     );
 }

@@ -1,200 +1,278 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { PageProps, CalibrationJob } from '@/types';
+import { Head, router } from '@inertiajs/react';
+import { PageProps, CalibrationJob, Tool, Customer } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { 
-    Table, 
-    TableBody, 
-    TableCell, 
-    TableHead, 
-    TableHeader, 
-    TableRow 
-} from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Eye, Calendar, CheckCircle, Clock, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Loader2, Search } from 'lucide-react';
+import { useLocalStorage } from '@/components/pages/use-local-storage';
+import { ViewMode } from '@/components/view-toggle';
+
+// Import reusable components
+import { PageHeader } from '@/components/layouts/index/page-header';
+import { StatusGrid } from '@/components/layouts/index/status-grid';
+import { DataTableLayout } from '@/components/layouts/index/data-table-layout';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/status-badge';
+
+// Import job-specific components
+import { JOB_STATUS_CONFIG, JobStatus } from '@/components/calibration-jobs/job-list-config';
+import { JobGridView } from '@/components/calibration-jobs/job-grid-view';
+import { JobListView } from '@/components/calibration-jobs/job-list-view';
+import { getJobFilterOptions } from '@/components/calibration-jobs/job-filters';
+
+// Utility function to truncate text
+const truncateText = (text: string | null | undefined, maxLength: number = 30): string => {
+    if (!text) return 'N/A';
+    if (text.length <= maxLength) return text;
+    return `${text.substring(0, maxLength)}...`;
+};
+
+// Extended type for jobs with relationships
+interface JobWithRelations extends Omit<CalibrationJob, 'tool' | 'customer'> {
+    tool: (Pick<Tool, 'id' | 'name' | 'serial_number'> & { [key: string]: any }) | null;
+    customer: (Pick<Customer, 'id' | 'name' | 'email'> & { [key: string]: any }) | null;
+    technician?: {
+        id: number;
+        name: string;
+    } | null;
+}
 
 interface CalibrationJobsProps extends PageProps {
     jobs: {
-        data: (CalibrationJob & { tool: { name: string }, customer: { name: string } | null })[];
+        data: JobWithRelations[];
         current_page: number;
         last_page: number;
         per_page: number;
         total: number;
+        from: number;
+        to: number;
     };
     filters: {
         search?: string;
         status?: string;
+        date_from?: string;
+        date_to?: string;
+    };
+    statusCounts?: {
+        pending: number;
+        in_progress: number;
+        completed: number;
+        cancelled: number;
+        failed: number;
     };
 }
 
-export default function CalibrationJobsIndex({ jobs, filters }: CalibrationJobsProps) {
+export default function CalibrationJobsIndex({ jobs, filters, statusCounts }: CalibrationJobsProps) {
     const [search, setSearch] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
+    const [isSearching, setIsSearching] = useState(false);
+    const [viewMode, setViewMode] = useLocalStorage<ViewMode>('calibration-jobs-view', 'list');
+    const [dateRange, setDateRange] = useState({
+        from: filters.date_from || '',
+        to: filters.date_to || '',
+    });
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        router.get('/calibration/jobs', { search }, { preserveState: true });
-    };
-
+    // Helper functions
     const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'pending':
-                return <Badge variant="outline" className="bg-yellow-100 text-yellow-800">Pending</Badge>;
-            case 'in_progress':
-                return <Badge variant="outline" className="bg-blue-100 text-blue-800">In Progress</Badge>;
-            case 'completed':
-                return <Badge variant="outline" className="bg-green-100 text-green-800">Completed</Badge>;
-            case 'cancelled':
-                return <Badge variant="outline" className="bg-gray-100 text-gray-800">Cancelled</Badge>;
-            case 'failed':
-                return <Badge variant="outline" className="bg-red-100 text-red-800">Failed</Badge>;
-            default:
-                return <Badge variant="outline">{status}</Badge>;
+        const config = JOB_STATUS_CONFIG[status as JobStatus] || JOB_STATUS_CONFIG.pending;
+        return <StatusBadge status={status} config={config} variant="badge" />;
+    };
+
+    const getStatusPill = (status: string) => {
+        const config = JOB_STATUS_CONFIG[status as JobStatus] || JOB_STATUS_CONFIG.pending;
+        return <StatusBadge status={status} config={config} variant="pill" />;
+    };
+
+    const handlePageChange = (page: number) => {
+        handleFilterChange({ page });
+    };
+
+    // Handle search with debounce
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (search !== filters.search) {
+                handleFilterChange();
+            }
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [search, filters.search]);
+
+    const handleFilterChange = (additionalParams = {}) => {
+        setIsSearching(true);
+        const params: any = {
+            search: search || undefined,
+            status: statusFilter !== 'all' ? statusFilter : undefined,
+            date_from: dateRange.from || undefined,
+            date_to: dateRange.to || undefined,
+            ...additionalParams,
+        };
+
+        Object.keys(params).forEach(key => params[key] === undefined && delete params[key]);
+
+        router.get('/calibration/jobs', params, {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: () => setIsSearching(false),
+        });
+    };
+
+    const handleStatusChange = (value: string) => {
+        setStatusFilter(value);
+        handleFilterChange({ status: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const handleDateChange = (key: 'from' | 'to', value: string) => {
+        setDateRange(prev => ({ ...prev, [key]: value }));
+        handleFilterChange({ [key === 'from' ? 'date_from' : 'date_to']: value || undefined, page: 1 });
+    };
+
+    const clearFilters = () => {
+        setSearch('');
+        setStatusFilter('all');
+        setDateRange({ from: '', to: '' });
+        router.get('/calibration/jobs', {}, { preserveState: true });
+    };
+
+    const activeFiltersCount = [
+        search && 'search',
+        statusFilter !== 'all' && 'status',
+        dateRange.from && 'date_from',
+        dateRange.to && 'date_to',
+    ].filter(Boolean).length;
+
+    // Action handlers
+    const handleView = (jobId: number) => {
+        router.get(`/calibration/jobs/${jobId}`);
+    };
+
+    const handleEdit = (jobId: number) => {
+        router.get(`/calibration/jobs/${jobId}/edit`);
+    };
+
+    const handleDuplicate = (jobId: number) => {
+        router.post(`/calibration/jobs/${jobId}/duplicate`);
+    };
+
+    const handleDownloadCertificate = (jobId: number) => {
+        router.get(`/calibration/jobs/${jobId}/certificate/download`);
+    };
+
+    const handlePrint = (jobId: number) => {
+        router.get(`/calibration/jobs/${jobId}/print`);
+    };
+
+    const handleDelete = (jobId: number) => {
+        if (confirm('Are you sure you want to delete this calibration job?')) {
+            router.delete(`/calibration/jobs/${jobId}`);
         }
     };
 
-    const getStatusIcon = (status: string) => {
-        switch (status) {
-            case 'pending':
-                return <Clock className="h-4 w-4 text-yellow-500" />;
-            case 'in_progress':
-                return <Clock className="h-4 w-4 text-blue-500" />;
-            case 'completed':
-                return <CheckCircle className="h-4 w-4 text-green-500" />;
-            case 'cancelled':
-                return <XCircle className="h-4 w-4 text-gray-500" />;
-            case 'failed':
-                return <XCircle className="h-4 w-4 text-red-500" />;
-            default:
-                return null;
-        }
-    };
+    const filterOptions = getJobFilterOptions();
+
+    // Safe check for jobs data
+    if (!jobs || !jobs.data) {
+        return (
+            <AppLayout>
+                <div className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+                    <Loader2 className="h-8 w-8 animate-spin text-gray-500 dark:text-gray-400" />
+                </div>
+            </AppLayout>
+        );
+    }
 
     return (
         <AppLayout>
             <Head title="Calibration Jobs" />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-3xl font-bold tracking-tight">Calibration Jobs</h2>
-                    <Button asChild>
-                        <Link href="/calibration/jobs/create">
-                            <Plus className="mr-2 h-4 w-4" />
-                            New Calibration Job
-                        </Link>
-                    </Button>
-                </div>
+            <div className="flex-1 space-y-4 p-3 sm:p-4 md:p-6 lg:p-8 pt-6 bg-gray-50 dark:bg-gray-950">
+                {/* Header */}
+                <PageHeader
+                    title="Calibration Jobs"
+                    description="Manage and track all calibration jobs"
+                    createButton={{
+                        href: '/calibration/jobs/create',
+                        label: 'New Job',
+                        mobileLabel: 'New',
+                    }}
+                />
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Job List</CardTitle>
-                        <form onSubmit={handleSearch} className="flex w-full max-w-sm items-center space-x-2">
-                            <Input
-                                type="text"
-                                placeholder="Search by job #, tool, customer..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                            <Button type="submit" size="icon">
-                                <Search className="h-4 w-4" />
-                            </Button>
-                        </form>
-                    </CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Job #</TableHead>
-                                    <TableHead>Tool</TableHead>
-                                    <TableHead>Customer</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Calibration Date</TableHead>
-                                    <TableHead>Due Date</TableHead>
-                                    <TableHead>Certificate</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {jobs.data.map((job) => (
-                                    <TableRow key={job.id}>
-                                        <TableCell className="font-medium">{job.job_number}</TableCell>
-                                        <TableCell>{job.tool?.name || 'N/A'}</TableCell>
-                                        <TableCell>{job.customer?.name || 'Internal'}</TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center space-x-2">
-                                                {getStatusIcon(job.status)}
-                                                {getStatusBadge(job.status)}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            {new Date(job.calibration_date).toLocaleDateString()}
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center">
-                                                <Calendar className="mr-2 h-4 w-4" />
-                                                {new Date(job.due_date).toLocaleDateString()}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            {job.certificate_number ? (
-                                                <Badge variant="outline" className="bg-green-100">
-                                                    {job.certificate_number}
-                                                </Badge>
-                                            ) : (
-                                                '-'
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex justify-end space-x-2">
-                                                <Button variant="ghost" size="icon" asChild>
-                                                    <Link href={`/calibration/jobs/${job.id}`}>
-                                                        <Eye className="h-4 w-4" />
-                                                    </Link>
-                                                </Button>
-                                                {job.status === 'pending' && (
-                                                    <Button variant="ghost" size="icon" asChild>
-                                                        <Link href={`/calibration/jobs/${job.id}/edit`}>
-                                                            <Eye className="h-4 w-4" />
-                                                        </Link>
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                {/* Status Summary Cards */}
+                {statusCounts && (
+                    <StatusGrid
+                        statusConfigs={JOB_STATUS_CONFIG}
+                        counts={statusCounts}
+                        activeStatus={statusFilter !== 'all' ? statusFilter : undefined}
+                        onStatusClick={handleStatusChange}
+                    />
+                )}
 
-                        {/* Pagination */}
-                        <div className="mt-4 flex items-center justify-between">
-                            <p className="text-sm text-muted-foreground">
-                                Showing {jobs.data.length} of {jobs.total} jobs
-                            </p>
-                            <div className="flex space-x-2">
-                                {jobs.current_page > 1 && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => router.get('/calibration/jobs', { page: jobs.current_page - 1 })}
-                                    >
-                                        Previous
-                                    </Button>
-                                )}
-                                {jobs.current_page < jobs.last_page && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => router.get('/calibration/jobs', { page: jobs.current_page + 1 })}
-                                    >
-                                        Next
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                {/* Main Data Table */}
+                <DataTableLayout
+                    title="Job List"
+                    searchPlaceholder="Search by job #, tool, customer..."
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    onSearch={() => handleFilterChange({ page: 1 })}
+                    filters={filterOptions}
+                    filterValues={{
+                        status: statusFilter,
+                        date_from: dateRange.from,
+                        date_to: dateRange.to,
+                    }}
+                    onFilterChange={(key, value) => {
+                        if (key === 'status') {
+                            setStatusFilter(value);
+                            handleFilterChange({ status: value !== 'all' ? value : undefined, page: 1 });
+                        } else if (key === 'date_from' || key === 'date_to') {
+                            handleDateChange(key === 'date_from' ? 'from' : 'to', value);
+                        }
+                    }}
+                    onClearFilters={clearFilters}
+                    activeFiltersCount={activeFiltersCount}
+                    isSearching={isSearching}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                >
+                    {/* Grid View */}
+                    {viewMode === 'grid' && (
+                        <JobGridView
+                            jobs={jobs.data}
+                            onView={handleView}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onDownloadCertificate={handleDownloadCertificate}
+                            onPrint={handlePrint}
+                            onDelete={handleDelete}
+                            getStatusPill={getStatusPill}
+                        />
+                    )}
+
+                    {/* List View */}
+                    {viewMode === 'list' && (
+                        <JobListView
+                            jobs={jobs.data}
+                            onView={handleView}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onDownloadCertificate={handleDownloadCertificate}
+                            onPrint={handlePrint}
+                            onDelete={handleDelete}
+                            getStatusBadge={getStatusBadge}
+                            activeFiltersCount={activeFiltersCount}
+                            onClearFilters={clearFilters}
+                        />
+                    )}
+
+                    {/* Pagination */}
+                    <Pagination
+                        currentPage={jobs.current_page}
+                        lastPage={jobs.last_page}
+                        total={jobs.total}
+                        from={jobs.from}
+                        to={jobs.to}
+                        onPageChange={handlePageChange}
+                        isDisabled={isSearching}
+                    />
+                </DataTableLayout>
             </div>
         </AppLayout>
     );

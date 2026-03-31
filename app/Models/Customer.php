@@ -2,30 +2,29 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Customer extends Model
 {
-    use HasFactory;
-
     protected $fillable = [
         'name',
         'email',
         'phone',
+        'type',
         'company',
         'address',
         'city',
         'state',
-        'postal_code',
+        'zip',
         'country',
+        'status',
         'notes',
     ];
 
     protected $casts = [
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
+        'type' => 'string',
+        'status' => 'string',
     ];
 
     public function vehicles(): HasMany
@@ -33,7 +32,7 @@ class Customer extends Model
         return $this->hasMany(Vehicle::class);
     }
 
-    public function calibrationJobs(): HasMany
+    public function jobs(): HasMany
     {
         return $this->hasMany(CalibrationJob::class);
     }

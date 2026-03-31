@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\CalibrationJob;
 use App\Models\Tool;
 use App\Models\User;
+use App\Models\Receipt;
+use App\Models\ReceiptItem;
+use App\Models\ReceiptPayment;
+use App\Services\CalibrationService;
 use App\Http\Requests\CalibrationJobRequest;
 use Inertia\Inertia;
 use Illuminate\Http\Request;
@@ -147,6 +151,90 @@ class CalibrationJobController extends Controller
 
     return redirect()->route('calibration.jobs.show', $calibrationJob)
         ->with('success', 'Calibration job completed successfully.');
+}
+
+public function processPayment(Request $request, CalibrationJob $job)
+{
+    $validated = $request->validate([
+        'amount' => 'required|numeric|min:0',
+        'payment_method' => 'required|in:cash,credit_card,debit_card,bank_transfer,check',
+        'payment_reference' => 'nullable|string',
+        'notes' => 'nullable|string',
+    ]);
+
+    DB::beginTransaction();
+    
+    try {
+        // Create receipt
+        $receipt = Receipt::create([
+            'type' => 'job',
+            'status' => 'paid', // Will be updated by payment model
+            'customer_id' => $job->customer_id,
+            'customer_name' => $job->customer->name,
+            'customer_email' => $job->customer->email,
+            'customer_phone' => $job->customer->phone,
+            'job_id' => $job->id,
+            'vehicle_id' => $job->vehicle_id,
+            'user_id' => auth()->id(),
+            'receipt_date' => now(),
+            'subtotal' => $validated['amount'],
+            'tax_total' => 0,
+            'total' => $validated['amount'],
+            'amount_paid' => 0, // Will be updated by payment model
+            'balance_due' => $validated['amount'], // Will be updated by payment model
+            'business_name' => 'AutoTech Solutions',
+            'business_address' => '123 Main Street',
+            'business_city' => 'City',
+            'business_state' => 'ST',
+            'business_zip' => '12345',
+            'business_phone' => '(555) 123-4567',
+            'business_email' => 'info@autotech.com',
+        ]);
+
+        // Add job as receipt item
+        ReceiptItem::create([
+            'receipt_id' => $receipt->id,
+            'type' => 'service',
+            'description' => "Calibration Job #{$job->job_number} - {$job->tool->name}",
+            'quantity' => 1,
+            'unit_price' => $validated['amount'],
+            'total' => $validated['amount'],
+        ]);
+
+        // Add payment record - this will trigger the boot method to update receipt
+        ReceiptPayment::create([
+            'receipt_id' => $receipt->id,
+            'amount' => $validated['amount'],
+            'payment_method' => $validated['payment_method'],
+            'payment_reference' => $validated['payment_reference'],
+            'payment_date' => now(),
+            'notes' => $validated['notes'] ?? null,
+            'user_id' => auth()->id(),
+        ]);
+
+        DB::commit();
+
+        // Refresh receipt to get updated values
+        $receipt->refresh();
+
+        return response()->json([
+            'success' => true,
+            'receipt' => [
+                'id' => $receipt->id,
+                'receipt_number' => $receipt->receipt_number,
+                'total' => $receipt->total,
+                'amount_paid' => $receipt->amount_paid,
+                'balance_due' => $receipt->balance_due,
+            ]
+        ]);
+
+    } catch (\Exception $e) {
+        DB::rollBack();
+        return response()->json([
+            'success' => false,
+            'error' => 'Payment processing failed: ' . $e->getMessage()
+        ], 500);
+    }
 }
 
 public function certificate(CalibrationJob $calibrationJob)

@@ -1,12 +1,16 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { PageProps, Customer } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { ArrowLeft, Save } from 'lucide-react';
+import { User, Building2, MapPin, Mail, Phone, Info } from 'lucide-react';
+
+// Import reusable components
+import PageContainer from '@/components/layouts/create/PageContainer';
+import PageHeader from '@/components/layouts/create/PageHeader';
+import FormCard from '@/components/layouts/create/FormCard';
+import { FormGrid, FormField } from '@/components/layouts/create/FormSection';
+import ActionButtons from '@/components/layouts/create/ActionButtons';
 
 interface CustomersEditProps extends PageProps {
     customer: Customer;
@@ -22,7 +26,7 @@ export default function CustomersEdit({ customer }: CustomersEditProps) {
         city: customer.city || '',
         state: customer.state || '',
         postal_code: customer.postal_code || '',
-        country: customer.country,
+        country: customer.country || 'USA',
         notes: customer.notes || '',
     });
 
@@ -34,60 +38,248 @@ export default function CustomersEdit({ customer }: CustomersEditProps) {
     return (
         <AppLayout>
             <Head title={`Edit ${customer.name}`} />
+            
+            <PageContainer>
+                <PageHeader 
+                    title="Edit Customer"
+                    subtitle={customer.company ? `${customer.name} — ${customer.company}` : customer.name}
+                    backUrl="/customers"
+                />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center space-x-4">
-                    <Button variant="outline" size="icon" asChild>
-                        <Link href="/customers">
-                            <ArrowLeft className="h-4 w-4" />
-                        </Link>
-                    </Button>
-                    <h2 className="text-3xl font-bold tracking-tight">Edit Customer</h2>
-                </div>
+                <form onSubmit={handleSubmit} className="space-y-6 pb-12">
+                    {/* Contact Information */}
+                    <FormCard 
+                        title="Contact Information"
+                        icon={<User className="h-5 w-5" />}
+                        iconColor="text-primary"
+                    >
+                        <FormGrid>
+                            <FormField label="Full Name" required>
+                                <Input
+                                    id="name"
+                                    value={data.name}
+                                    onChange={(e) => setData('name', e.target.value)}
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                        transition-all
+                                        duration-200
+                                    "
+                                />
+                                {errors.name && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.name}</p>
+                                )}
+                            </FormField>
 
-                <form onSubmit={handleSubmit}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Customer Information</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            {/* Same form fields as Create page */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="name">Name *</Label>
-                                    <Input
-                                        id="name"
-                                        value={data.name}
-                                        onChange={(e) => setData('name', e.target.value)}
-                                        required
-                                    />
-                                    {errors.name && <p className="text-sm text-red-500">{errors.name}</p>}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="company">Company</Label>
+                            <FormField label="Company">
+                                <div className="relative">
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                                        <Building2 className="h-4 w-4" />
+                                    </div>
                                     <Input
                                         id="company"
                                         value={data.company}
                                         onChange={(e) => setData('company', e.target.value)}
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            pl-9
+                                            w-full
+                                        "
                                     />
                                 </div>
+                            </FormField>
 
-                                {/* Add all other fields same as create page */}
-                            </div>
-                        </CardContent>
-                        <CardFooter className="flex justify-end space-x-2">
-                            <Button variant="outline" asChild>
-                                <Link href="/customers">Cancel</Link>
-                            </Button>
-                            <Button type="submit" disabled={processing}>
-                                <Save className="mr-2 h-4 w-4" />
-                                Update Customer
-                            </Button>
-                        </CardFooter>
-                    </Card>
+                            <FormField label="Email Address">
+                                <div className="relative">
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                                        <Mail className="h-4 w-4" />
+                                    </div>
+                                    <Input
+                                        id="email"
+                                        type="email"
+                                        value={data.email}
+                                        onChange={(e) => setData('email', e.target.value)}
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            pl-9
+                                            w-full
+                                        "
+                                    />
+                                </div>
+                            </FormField>
+
+                            <FormField label="Phone Number">
+                                <div className="relative">
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                                        <Phone className="h-4 w-4" />
+                                    </div>
+                                    <Input
+                                        id="phone"
+                                        value={data.phone}
+                                        onChange={(e) => setData('phone', e.target.value)}
+                                        className="
+                                            bg-white 
+                                            dark:bg-gray-950 
+                                            border-gray-200 
+                                            dark:border-gray-800 
+                                            text-gray-900 
+                                            dark:text-gray-100 
+                                            pl-9
+                                            w-full
+                                        "
+                                    />
+                                </div>
+                            </FormField>
+                        </FormGrid>
+                    </FormCard>
+
+                    {/* Location Details */}
+                    <FormCard 
+                        title="Location Details"
+                        icon={<MapPin className="h-4 w-4" />}
+                        iconColor="text-emerald-600 dark:text-emerald-500"
+                        contentClassName="space-y-4"
+                    >
+                        <FormField label="Street Address">
+                            <Input
+                                id="address"
+                                value={data.address}
+                                onChange={(e) => setData('address', e.target.value)}
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full
+                                "
+                            />
+                        </FormField>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <FormField label="City">
+                                <Input
+                                    id="city"
+                                    value={data.city}
+                                    onChange={(e) => setData('city', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="State / Province">
+                                <Input
+                                    id="state"
+                                    value={data.state}
+                                    onChange={(e) => setData('state', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+
+                            <FormField label="Postal Code">
+                                <Input
+                                    id="postal_code"
+                                    value={data.postal_code}
+                                    onChange={(e) => setData('postal_code', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+                        </div>
+
+                        <FormField label="Country">
+                            <Input
+                                id="country"
+                                value={data.country}
+                                onChange={(e) => setData('country', e.target.value)}
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full
+                                "
+                            />
+                        </FormField>
+                    </FormCard>
+
+                    {/* Additional Information */}
+                    <FormCard 
+                        title="Additional Information"
+                        icon={<Info className="h-4 w-4" />}
+                        iconColor="text-purple-600 dark:text-purple-500"
+                        contentClassName="space-y-4"
+                    >
+                        <FormField label="Internal Notes">
+                            <Textarea
+                                id="notes"
+                                value={data.notes}
+                                onChange={(e) => setData('notes', e.target.value)}
+                                rows={4}
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full 
+                                    min-h-[120px]
+                                    resize-y
+                                "
+                            />
+                        </FormField>
+                    </FormCard>
+
+                    {/* Action Buttons */}
+                    <ActionButtons 
+                        cancelUrl="/customers"
+                        submitLabel="Update Customer"
+                        isSubmitting={processing}
+                    />
                 </form>
-            </div>
+            </PageContainer>
         </AppLayout>
     );
 }

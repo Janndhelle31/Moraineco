@@ -46,6 +46,13 @@ class DiscountController extends Controller
             ->with('success', 'Discount created successfully.');
     }
 
+    public function show(Discount $discount)
+    {
+        return Inertia::render('Discounts/Show', [
+            'discount' => $discount,
+        ]);
+    }
+
     public function edit(Discount $discount)
     {
         return Inertia::render('Discounts/Edit', [
@@ -67,6 +74,15 @@ class DiscountController extends Controller
 
         return redirect()->route('discounts.index')
             ->with('success', 'Discount deleted successfully.');
+    }
+
+    public function toggleStatus(Discount $discount)
+    {
+        $discount->update(['is_active' => !$discount->is_active]);
+
+        return redirect()->back()->with('success', 
+            $discount->is_active ? 'Discount activated successfully.' : 'Discount deactivated successfully.'
+        );
     }
 
     public function apply(Request $request, Discount $discount)

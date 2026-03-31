@@ -3,10 +3,15 @@ import AppLayout from '@/layouts/app-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Save, Wrench, Ruler, Calendar, Info } from 'lucide-react';
+
+// Import reusable components
+import PageContainer from '@/components/layouts/create/PageContainer';
+import PageHeader from '@/components/layouts/create/PageHeader';
+import FormCard from '@/components/layouts/create/FormCard';
+import { FormGrid, FormField } from '@/components/layouts/create/FormSection';
+import ActionButtons from '@/components/layouts/create/ActionButtons';
 
 export default function ToolsCreate() {
     const { data, setData, post, processing, errors } = useForm({
@@ -34,205 +39,382 @@ export default function ToolsCreate() {
     return (
         <AppLayout>
             <Head title="Add Tool" />
+            
+            <PageContainer>
+                <PageHeader 
+                    title="Add New Tool"
+                    subtitle="Register a new precision tool or equipment into the system"
+                    backUrl="/tools"
+                />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center space-x-4">
-                    <Button variant="outline" size="icon" asChild>
-                        <Link href="/tools">
-                            <ArrowLeft className="h-4 w-4" />
-                        </Link>
-                    </Button>
-                    <h2 className="text-3xl font-bold tracking-tight">Add New Tool</h2>
-                </div>
+                <form onSubmit={handleSubmit} className="space-y-6 pb-12">
+                    {/* Tool Specifications */}
+                    <FormCard 
+                        title="Tool Specifications"
+                        icon={<Wrench className="h-5 w-5" />}
+                        iconColor="text-primary"
+                    >
+                        <FormGrid>
+                            <FormField label="Tool Name" required>
+                                <Input
+                                    id="name"
+                                    value={data.name}
+                                    onChange={(e) => setData('name', e.target.value)}
+                                    placeholder="e.g., Digital Torque Wrench"
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        focus:border-primary 
+                                        focus:ring-primary/10 
+                                        w-full
+                                        transition-all
+                                        duration-200
+                                    "
+                                />
+                                {errors.name && (
+                                    <p className="text-xs text-destructive font-medium mt-1">{errors.name}</p>
+                                )}
+                            </FormField>
 
-                <form onSubmit={handleSubmit}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Tool Information</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="name">Tool Name *</Label>
-                                    <Input
-                                        id="name"
-                                        value={data.name}
-                                        onChange={(e) => setData('name', e.target.value)}
-                                        required
-                                    />
-                                    {errors.name && <p className="text-sm text-red-500">{errors.name}</p>}
-                                </div>
+                            <FormField label="Tool Type" required>
+                                <Select 
+                                    value={data.type} 
+                                    onValueChange={(value) => setData('type', value as any)}
+                                >
+                                    <SelectTrigger className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    ">
+                                        <SelectValue placeholder="Select type" />
+                                    </SelectTrigger>
+                                    <SelectContent className="
+                                        bg-white 
+                                        dark:bg-gray-900 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100
+                                    ">
+                                        <SelectItem value="torque_wrench">Torque Wrench</SelectItem>
+                                        <SelectItem value="caliper">Caliper</SelectItem>
+                                        <SelectItem value="micrometer">Micrometer</SelectItem>
+                                        <SelectItem value="gauge">Gauge</SelectItem>
+                                        <SelectItem value="scanner">Diagnostic Scanner</SelectItem>
+                                        <SelectItem value="other">Other</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="type">Tool Type *</Label>
-                                    <Select 
-                                        value={data.type} 
-                                        onValueChange={(value) => setData('type', value as any)}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select type" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="torque_wrench">Torque Wrench</SelectItem>
-                                            <SelectItem value="caliper">Caliper</SelectItem>
-                                            <SelectItem value="micrometer">Micrometer</SelectItem>
-                                            <SelectItem value="gauge">Gauge</SelectItem>
-                                            <SelectItem value="scanner">Diagnostic Scanner</SelectItem>
-                                            <SelectItem value="other">Other</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                            <FormField label="Manufacturer">
+                                <Input
+                                    id="manufacturer"
+                                    value={data.manufacturer}
+                                    onChange={(e) => setData('manufacturer', e.target.value)}
+                                    placeholder="e.g., Snap-on"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="manufacturer">Manufacturer</Label>
-                                    <Input
-                                        id="manufacturer"
-                                        value={data.manufacturer}
-                                        onChange={(e) => setData('manufacturer', e.target.value)}
-                                    />
-                                </div>
+                            <FormField label="Model Number">
+                                <Input
+                                    id="model"
+                                    value={data.model}
+                                    onChange={(e) => setData('model', e.target.value)}
+                                    placeholder="e.g., ATECH3FR250B"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        font-mono
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="model">Model</Label>
-                                    <Input
-                                        id="model"
-                                        value={data.model}
-                                        onChange={(e) => setData('model', e.target.value)}
-                                    />
-                                </div>
+                            <FormField label="Serial Number">
+                                <Input
+                                    id="serial_number"
+                                    value={data.serial_number}
+                                    onChange={(e) => setData('serial_number', e.target.value)}
+                                    placeholder="Unique ID/Barcode"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        font-mono
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="serial_number">Serial Number</Label>
-                                    <Input
-                                        id="serial_number"
-                                        value={data.serial_number}
-                                        onChange={(e) => setData('serial_number', e.target.value)}
-                                    />
-                                </div>
+                            <FormField label="Location">
+                                <Input
+                                    id="location"
+                                    value={data.location}
+                                    onChange={(e) => setData('location', e.target.value)}
+                                    placeholder="e.g., Workshop A, Shelf 3"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
+                        </FormGrid>
+                    </FormCard>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="location">Location</Label>
-                                    <Input
-                                        id="location"
-                                        value={data.location}
-                                        onChange={(e) => setData('location', e.target.value)}
-                                        placeholder="e.g., Toolbox #3, Shelf A"
-                                    />
-                                </div>
+                    {/* Measurement Range */}
+                    <FormCard 
+                        title="Measurement Range"
+                        icon={<Ruler className="h-4 w-4" />}
+                        iconColor="text-emerald-600 dark:text-emerald-500"
+                        contentClassName="space-y-4"
+                    >
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <FormField label="Range Min">
+                                <Input
+                                    id="range_min"
+                                    type="number"
+                                    value={data.range_min}
+                                    onChange={(e) => setData('range_min', e.target.value)}
+                                    placeholder="Minimum value"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="range_min">Range Min</Label>
-                                    <Input
-                                        id="range_min"
-                                        type="number"
-                                        value={data.range_min}
-                                        onChange={(e) => setData('range_min', e.target.value)}
-                                    />
-                                </div>
+                            <FormField label="Range Max">
+                                <Input
+                                    id="range_max"
+                                    type="number"
+                                    value={data.range_max}
+                                    onChange={(e) => setData('range_max', e.target.value)}
+                                    placeholder="Maximum value"
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="range_max">Range Max</Label>
-                                    <Input
-                                        id="range_max"
-                                        type="number"
-                                        value={data.range_max}
-                                        onChange={(e) => setData('range_max', e.target.value)}
-                                    />
-                                </div>
+                            <FormField label="Unit">
+                                <Select 
+                                    value={data.unit} 
+                                    onValueChange={(value) => setData('unit', value as any)}
+                                >
+                                    <SelectTrigger className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    ">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent className="
+                                        bg-white 
+                                        dark:bg-gray-900 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100
+                                    ">
+                                        <SelectItem value="nm">Nm (Newton meters)</SelectItem>
+                                        <SelectItem value="ft_lb">ft-lb (Foot pounds)</SelectItem>
+                                        <SelectItem value="mm">mm (Millimeters)</SelectItem>
+                                        <SelectItem value="inch">in (Inches)</SelectItem>
+                                        <SelectItem value="psi">PSI (Pounds per square inch)</SelectItem>
+                                        <SelectItem value="bar">Bar</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </FormField>
+                        </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="unit">Unit</Label>
-                                    <Select 
-                                        value={data.unit} 
-                                        onValueChange={(value) => setData('unit', value as any)}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select unit" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="nm">Newton Meter (Nm)</SelectItem>
-                                            <SelectItem value="ft_lb">Foot Pound (ft-lb)</SelectItem>
-                                            <SelectItem value="mm">Millimeter (mm)</SelectItem>
-                                            <SelectItem value="inch">Inch</SelectItem>
-                                            <SelectItem value="psi">PSI</SelectItem>
-                                            <SelectItem value="bar">Bar</SelectItem>
-                                            <SelectItem value="other">Other</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                        <FormField label="Accuracy">
+                            <Input
+                                id="accuracy"
+                                value={data.accuracy}
+                                onChange={(e) => setData('accuracy', e.target.value)}
+                                placeholder="e.g., ±0.01 mm / ±1%"
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full
+                                "
+                            />
+                        </FormField>
+                    </FormCard>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="accuracy">Accuracy</Label>
-                                    <Input
-                                        id="accuracy"
-                                        value={data.accuracy}
-                                        onChange={(e) => setData('accuracy', e.target.value)}
-                                        placeholder="e.g., ±0.01mm"
-                                    />
-                                </div>
+                    {/* Compliance & Maintenance */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <FormCard 
+                            title="Calibration Schedule"
+                            icon={<Calendar className="h-4 w-4" />}
+                            iconColor="text-amber-600 dark:text-amber-500"
+                            contentClassName="space-y-4"
+                        >
+                            <FormField label="Calibration Interval (Days)" required>
+                                <Input
+                                    id="calibration_frequency_days"
+                                    type="number"
+                                    value={data.calibration_frequency_days}
+                                    onChange={(e) => setData('calibration_frequency_days', e.target.value)}
+                                    placeholder="e.g., 365"
+                                    required
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    "
+                                />
+                            </FormField>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="calibration_frequency_days">Calibration Frequency (days) *</Label>
-                                    <Input
-                                        id="calibration_frequency_days"
-                                        type="number"
-                                        value={data.calibration_frequency_days}
-                                        onChange={(e) => setData('calibration_frequency_days', e.target.value)}
-                                        required
-                                    />
-                                </div>
+                            <FormField label="Last Calibration Date">
+                                <Input
+                                    id="last_calibration_date"
+                                    type="date"
+                                    value={data.last_calibration_date}
+                                    onChange={(e) => setData('last_calibration_date', e.target.value)}
+                                    className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full 
+                                        [color-scheme:light:dark]
+                                    "
+                                />
+                            </FormField>
+                        </FormCard>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="last_calibration_date">Last Calibration Date</Label>
-                                    <Input
-                                        id="last_calibration_date"
-                                        type="date"
-                                        value={data.last_calibration_date}
-                                        onChange={(e) => setData('last_calibration_date', e.target.value)}
-                                    />
-                                </div>
+                        <FormCard 
+                            title="Tool Status"
+                            icon={<Info className="h-4 w-4" />}
+                            iconColor="text-purple-600 dark:text-purple-500"
+                            contentClassName="space-y-4"
+                        >
+                            <FormField label="Current Status">
+                                <Select 
+                                    value={data.status} 
+                                    onValueChange={(value) => setData('status', value as any)}
+                                >
+                                    <SelectTrigger className="
+                                        bg-white 
+                                        dark:bg-gray-950 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100 
+                                        w-full
+                                    ">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent className="
+                                        bg-white 
+                                        dark:bg-gray-900 
+                                        border-gray-200 
+                                        dark:border-gray-800 
+                                        text-gray-900 
+                                        dark:text-gray-100
+                                    ">
+                                        <SelectItem value="active">Active</SelectItem>
+                                        <SelectItem value="inactive">Inactive</SelectItem>
+                                        <SelectItem value="under_maintenance">Under Maintenance</SelectItem>
+                                        <SelectItem value="retired">Retired</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </FormField>
+                        </FormCard>
+                    </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="status">Status</Label>
-                                    <Select 
-                                        value={data.status} 
-                                        onValueChange={(value) => setData('status', value as any)}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select status" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="active">Active</SelectItem>
-                                            <SelectItem value="inactive">Inactive</SelectItem>
-                                            <SelectItem value="under_maintenance">Under Maintenance</SelectItem>
-                                            <SelectItem value="retired">Retired</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                    {/* Notes */}
+                    <FormCard 
+                        title="Additional Information"
+                        icon={<Info className="h-4 w-4" />}
+                        iconColor="text-purple-600 dark:text-purple-500"
+                        contentClassName="space-y-4"
+                    >
+                        <FormField label="Notes">
+                            <Textarea
+                                id="notes"
+                                value={data.notes}
+                                onChange={(e) => setData('notes', e.target.value)}
+                                placeholder="Add calibration requirements, handling instructions, or special notes..."
+                                className="
+                                    bg-white 
+                                    dark:bg-gray-950 
+                                    border-gray-200 
+                                    dark:border-gray-800 
+                                    text-gray-900 
+                                    dark:text-gray-100 
+                                    w-full 
+                                    min-h-[120px]
+                                    resize-y
+                                "
+                            />
+                        </FormField>
+                    </FormCard>
 
-                                <div className="space-y-2 col-span-2">
-                                    <Label htmlFor="notes">Notes</Label>
-                                    <Textarea
-                                        id="notes"
-                                        value={data.notes}
-                                        onChange={(e) => setData('notes', e.target.value)}
-                                        rows={4}
-                                    />
-                                </div>
-                            </div>
-                        </CardContent>
-                        <CardFooter className="flex justify-end space-x-2">
-                            <Button variant="outline" asChild>
-                                <Link href="/tools">Cancel</Link>
-                            </Button>
-                            <Button type="submit" disabled={processing}>
-                                <Save className="mr-2 h-4 w-4" />
-                                Save Tool
-                            </Button>
-                        </CardFooter>
-                    </Card>
+                    {/* Action Buttons */}
+                    <ActionButtons 
+                        cancelUrl="/tools"
+                        submitLabel="Save Tool"
+                        isSubmitting={processing}
+                    />
                 </form>
-            </div>
+            </PageContainer>
         </AppLayout>
     );
 }

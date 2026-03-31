@@ -1,251 +1,312 @@
-import { Head, Link } from '@inertiajs/react';
-import { Plus, Pencil, Trash2, Search } from 'lucide-react';
-import { useState } from 'react';
-
+import { Head, router } from '@inertiajs/react';
+import { PageProps } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/pagination';
-import { Badge } from '@/components/ui/badge';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { useState, useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
+import { useLocalStorage } from '@/components/pages/use-local-storage';
+import { ViewMode } from '@/components/view-toggle';
+
+// Import reusable components
+import { PageHeader } from '@/components/layouts/index/page-header';
+import { StatusGrid } from '@/components/layouts/index/status-grid';
+import { DataTableLayout } from '@/components/layouts/index/data-table-layout';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/status-badge';
+
+// Import vehicle-specific components
+import { VEHICLE_STATUS_CONFIG, VehicleStatus } from '@/components/vehicles/vehicle-status-config';
+import { VehicleSummaryCards } from '@/components/vehicles/vehicle-summary-cards';
+import { VehicleGridView } from '@/components/vehicles/vehicle-grid-view';
+import { VehicleListView } from '@/components/vehicles/vehicle-list-view';
+import { getVehicleFilterOptions } from '@/components/vehicles/vehicle-filters';
 
 interface Vehicle {
-  id: number;
-  make: string;
-  model: string;
-  year: number;
-  license_plate: string;
-  vin: string;
-  status: 'active' | 'inactive' | 'maintenance';
-  created_at: string;
-  updated_at: string;
+    id: number;
+    make: string;
+    model: string;
+    year: number;
+    license_plate: string;
+    vin: string;
+    status: 'active' | 'inactive' | 'maintenance' | 'out_of_service' | 'reserved';
+    fuel_type?: string;
+    mileage?: number;
+    location?: string;
+    department?: string;
+    last_maintenance_date?: string;
+    next_maintenance_date?: string;
+    created_at: string;
+    updated_at: string;
 }
 
-interface Props {
-  vehicles: {
-    data: Vehicle[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    links: any[];
-  };
-  filters: {
-    search?: string;
-    status?: string;
-  };
+interface VehiclesProps extends PageProps {
+    vehicles: {
+        data: Vehicle[];
+        current_page: number;
+        last_page: number;
+        per_page: number;
+        total: number;
+        from: number;
+        to: number;
+    };
+    summary: {
+        total_vehicles: number;
+        active_count: number;
+        maintenance_count: number;
+        out_of_service_count: number;
+        total_mileage?: number;
+        avg_mileage?: number;
+    };
+    filters: {
+        search?: string;
+        status?: string;
+        fuel_type?: string;
+        department?: string;
+    };
+    statusCounts?: {
+        active: number;
+        inactive: number;
+        maintenance: number;
+        out_of_service: number;
+        reserved: number;
+    };
 }
 
-export default function Index({ vehicles, filters }: Props) {
-  const [searchTerm, setSearchTerm] = useState(filters.search || '');
+export default function VehiclesIndex({ vehicles, summary, filters, statusCounts }: VehiclesProps) {
+    const [search, setSearch] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
+    const [fuelTypeFilter, setFuelTypeFilter] = useState(filters.fuel_type || 'all');
+    const [departmentFilter, setDepartmentFilter] = useState(filters.department || 'all');
+    const [isSearching, setIsSearching] = useState(false);
+    const [viewMode, setViewMode] = useLocalStorage<ViewMode>('vehicles-view', 'list');
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    // Inertia visit with search parameter
-    // You'll need to implement this based on your router setup
-    window.location.href = `/vehicles?search=${searchTerm}`;
-  };
-
-  const getStatusBadge = (status: string) => {
-    const variants: Record<string, string> = {
-      active: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-      inactive: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300',
-      maintenance: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
+    // Helper functions
+    const getStatusBadge = (status: string) => {
+        const config = VEHICLE_STATUS_CONFIG[status as VehicleStatus] || VEHICLE_STATUS_CONFIG.inactive;
+        return <StatusBadge status={status} config={config} variant="badge" />;
     };
 
+    const getStatusPill = (status: string) => {
+        const config = VEHICLE_STATUS_CONFIG[status as VehicleStatus] || VEHICLE_STATUS_CONFIG.inactive;
+        return <StatusBadge status={status} config={config} variant="pill" />;
+    };
+
+    const handlePageChange = (page: number) => {
+        handleFilterChange({ page });
+    };
+
+    // Handle search with debounce
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (search !== filters.search) {
+                handleFilterChange();
+            }
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [search, filters.search]);
+
+    const handleFilterChange = (additionalParams = {}) => {
+        setIsSearching(true);
+        const params: any = {
+            search: search || undefined,
+            status: statusFilter !== 'all' ? statusFilter : undefined,
+            fuel_type: fuelTypeFilter !== 'all' ? fuelTypeFilter : undefined,
+            department: departmentFilter !== 'all' ? departmentFilter : undefined,
+            ...additionalParams,
+        };
+
+        Object.keys(params).forEach(key => params[key] === undefined && delete params[key]);
+
+        router.get('/vehicles', params, {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: () => setIsSearching(false),
+        });
+    };
+
+    const handleStatusChange = (value: string) => {
+        setStatusFilter(value);
+        handleFilterChange({ status: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const handleFuelTypeChange = (value: string) => {
+        setFuelTypeFilter(value);
+        handleFilterChange({ fuel_type: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const handleDepartmentChange = (value: string) => {
+        setDepartmentFilter(value);
+        handleFilterChange({ department: value !== 'all' ? value : undefined, page: 1 });
+    };
+
+    const clearFilters = () => {
+        setSearch('');
+        setStatusFilter('all');
+        setFuelTypeFilter('all');
+        setDepartmentFilter('all');
+        router.get('/vehicles', {}, { preserveState: true });
+    };
+
+    const activeFiltersCount = [
+        search && 'search',
+        statusFilter !== 'all' && 'status',
+        fuelTypeFilter !== 'all' && 'fuel_type',
+        departmentFilter !== 'all' && 'department',
+    ].filter(Boolean).length;
+
+    // Action handlers
+    const handleView = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}`);
+    };
+
+    const handleEdit = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}/edit`);
+    };
+
+    const handleDuplicate = (vehicleId: number) => {
+        router.post(`/vehicles/${vehicleId}/duplicate`);
+    };
+
+    const handleDelete = (vehicleId: number) => {
+        if (confirm('Are you sure you want to delete this vehicle?')) {
+            router.delete(`/vehicles/${vehicleId}`);
+        }
+    };
+
+    const handleServiceHistory = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}/service-history`);
+    };
+
+    const handleScheduleMaintenance = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}/schedule-maintenance`);
+    };
+
+    const handlePrintDetails = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}/print`);
+    };
+
+    const handleExportData = (vehicleId: number) => {
+        router.get(`/vehicles/${vehicleId}/export`);
+    };
+
+    const filterOptions = getVehicleFilterOptions();
+
+    // Safe check for vehicles data
+    if (!vehicles || !vehicles.data) {
+        return (
+            <AppLayout>
+                <div className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+                    <Loader2 className="h-8 w-8 animate-spin text-gray-500 dark:text-gray-400" />
+                </div>
+            </AppLayout>
+        );
+    }
+
     return (
-      <Badge className={variants[status] || ''} variant="outline">
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </Badge>
-    );
-  };
+        <AppLayout>
+            <Head title="Vehicles" />
 
-  return (
-    <AppLayout>
-      <Head title="Vehicles" />
+            <div className="flex-1 space-y-4 p-3 sm:p-4 md:p-6 lg:p-8 pt-6 bg-gray-50 dark:bg-gray-950">
+                {/* Header */}
+                <PageHeader
+                    title="Vehicles"
+                    description="Manage and track all fleet vehicles"
+                    createButton={{
+                        href: '/vehicles/create',
+                        label: 'Add Vehicle',
+                        mobileLabel: 'Add',
+                    }}
+                />
 
-      <div className="py-12">
-        <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-2xl">Vehicles</CardTitle>
-                  <CardDescription>
-                    Manage your fleet vehicles and their information
-                  </CardDescription>
-                </div>
-                <Link href="/vehicles/create">
-                  <Button>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Vehicle
-                  </Button>
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {/* Search and Filters */}
-              <div className="mb-6">
-                <form onSubmit={handleSearch} className="flex gap-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search vehicles..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-8"
+                {/* Summary Cards */}
+                <VehicleSummaryCards summary={summary} />
+
+                {/* Status Summary Cards */}
+                {statusCounts && (
+                    <StatusGrid
+                        statusConfigs={VEHICLE_STATUS_CONFIG}
+                        counts={statusCounts}
+                        activeStatus={statusFilter !== 'all' ? statusFilter : undefined}
+                        onStatusClick={handleStatusChange}
                     />
-                  </div>
-                  <Button type="submit" variant="secondary">
-                    Search
-                  </Button>
-                </form>
-              </div>
+                )}
 
-              {/* Vehicles Table */}
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>ID</TableHead>
-                      <TableHead>Vehicle</TableHead>
-                      <TableHead>License Plate</TableHead>
-                      <TableHead>VIN</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Added</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {vehicles.data.length > 0 ? (
-                      vehicles.data.map((vehicle) => (
-                        <TableRow key={vehicle.id}>
-                          <TableCell className="font-medium">{vehicle.id}</TableCell>
-                          <TableCell>
-                            <div>
-                              <div className="font-medium">
-                                {vehicle.year} {vehicle.make} {vehicle.model}
-                              </div>
-                              <div className="text-sm text-muted-foreground">
-                                {vehicle.make} {vehicle.model}
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell>{vehicle.license_plate}</TableCell>
-                          <TableCell className="font-mono text-sm">
-                            {vehicle.vin}
-                          </TableCell>
-                          <TableCell>{getStatusBadge(vehicle.status)}</TableCell>
-                          <TableCell>
-                            {new Date(vehicle.created_at).toLocaleDateString()}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="h-8 w-8 p-0">
-                                  <span className="sr-only">Open menu</span>
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                <DropdownMenuItem>
-                                  <Link href={`/vehicles/${vehicle.id}/edit`} className="flex w-full">
-                                    Edit
-                                  </Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem>
-                                  <Link href={`/vehicles/${vehicle.id}`} className="flex w-full">
-                                    View Details
-                                  </Link>
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem className="text-red-600">
-                                  <button className="flex w-full items-center">
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Delete
-                                  </button>
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={7} className="h-24 text-center">
-                          No vehicles found.
-                        </TableCell>
-                      </TableRow>
+                {/* Main Data Table */}
+                <DataTableLayout
+                    title="Fleet Vehicles"
+                    searchPlaceholder="Search by make, model, license plate, VIN..."
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    onSearch={() => handleFilterChange({ page: 1 })}
+                    filters={filterOptions}
+                    filterValues={{
+                        status: statusFilter,
+                        fuel_type: fuelTypeFilter,
+                        department: departmentFilter,
+                    }}
+                    onFilterChange={(key, value) => {
+                        if (key === 'status') {
+                            setStatusFilter(value);
+                            handleFilterChange({ status: value !== 'all' ? value : undefined, page: 1 });
+                        } else if (key === 'fuel_type') {
+                            setFuelTypeFilter(value);
+                            handleFilterChange({ fuel_type: value !== 'all' ? value : undefined, page: 1 });
+                        } else if (key === 'department') {
+                            setDepartmentFilter(value);
+                            handleFilterChange({ department: value !== 'all' ? value : undefined, page: 1 });
+                        }
+                    }}
+                    onClearFilters={clearFilters}
+                    activeFiltersCount={activeFiltersCount}
+                    isSearching={isSearching}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                >
+                    {/* Grid View */}
+                    {viewMode === 'grid' && (
+                        <VehicleGridView
+                            vehicles={vehicles.data}
+                            onView={handleView}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onDelete={handleDelete}
+                            onServiceHistory={handleServiceHistory}
+                            onScheduleMaintenance={handleScheduleMaintenance}
+                            onPrintDetails={handlePrintDetails}
+                            onExportData={handleExportData}
+                            getStatusPill={getStatusPill}
+                        />
                     )}
-                  </TableBody>
-                </Table>
-              </div>
 
-              {/* Pagination */}
-              {vehicles.last_page > 1 && (
-                <div className="mt-4">
-                  <Pagination>
-                    <PaginationContent>
-                      {vehicles.current_page > 1 && (
-                        <PaginationItem>
-                          <PaginationPrevious href={`/vehicles?page=${vehicles.current_page - 1}`} />
-                        </PaginationItem>
-                      )}
-                      
-                      {Array.from({ length: vehicles.last_page }, (_, i) => i + 1).map((page) => (
-                        <PaginationItem key={page}>
-                          <PaginationLink
-                            href={`/vehicles?page=${page}`}
-                            isActive={page === vehicles.current_page}
-                          >
-                            {page}
-                          </PaginationLink>
-                        </PaginationItem>
-                      ))}
+                    {/* List View */}
+                    {viewMode === 'list' && (
+                        <VehicleListView
+                            vehicles={vehicles.data}
+                            onView={handleView}
+                            onEdit={handleEdit}
+                            onDuplicate={handleDuplicate}
+                            onDelete={handleDelete}
+                            onServiceHistory={handleServiceHistory}
+                            onScheduleMaintenance={handleScheduleMaintenance}
+                            onPrintDetails={handlePrintDetails}
+                            onExportData={handleExportData}
+                            getStatusBadge={getStatusBadge}
+                            activeFiltersCount={activeFiltersCount}
+                            onClearFilters={clearFilters}
+                        />
+                    )}
 
-                      {vehicles.current_page < vehicles.last_page && (
-                        <PaginationItem>
-                          <PaginationNext href={`/vehicles?page=${vehicles.current_page + 1}`} />
-                        </PaginationItem>
-                      )}
-                    </PaginationContent>
-                  </Pagination>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </AppLayout>
-  );
+                    {/* Pagination */}
+                    <Pagination
+                        currentPage={vehicles.current_page}
+                        lastPage={vehicles.last_page}
+                        total={vehicles.total}
+                        from={vehicles.from}
+                        to={vehicles.to}
+                        onPageChange={handlePageChange}
+                        isDisabled={isSearching}
+                    />
+                </DataTableLayout>
+            </div>
+        </AppLayout>
+    );
 }

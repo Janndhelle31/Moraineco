@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiscountController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PartController;
+use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingController;
@@ -60,6 +61,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/tool-utilization', [ReportController::class, 'toolUtilization'])->name('tool-utilization');
             Route::get('/trends', [ReportController::class, 'trends'])->name('trends');
             Route::get('/certificates', [ReportController::class, 'certificates'])->name('certificates');
+            Route::get('/download/{type}', [ReportController::class, 'download'])->name('download');
+        });
+
+        // Receipt routes
+        Route::prefix('receipts')->name('receipts.')->group(function () {
+            Route::get('/', [ReceiptController::class, 'index'])->name('index');
+            Route::get('/create', [ReceiptController::class, 'create'])->name('create');
+            Route::post('/', [ReceiptController::class, 'store'])->name('store');
+            Route::get('/{receipt}', [ReceiptController::class, 'show'])->name('show');
+            Route::get('/{receipt}/simple', [ReceiptController::class, 'simple'])->name('simple');
+            Route::get('/{receipt}/print', [ReceiptController::class, 'print'])->name('print');
+            Route::get('/{receipt}/pdf', [ReceiptController::class, 'downloadPdf'])->name('pdf');
+            Route::get('/{receipt}/email', [ReceiptController::class, 'email'])->name('email');
+            Route::post('/{receipt}/duplicate', [ReceiptController::class, 'duplicate'])->name('duplicate');
+            Route::post('/{receipt}/payments', [ReceiptController::class, 'addPayment'])->name('payments.store');
+            Route::post('/{receipt}/cancel', [ReceiptController::class, 'cancel'])->name('cancel');
         });
         
         // Settings
@@ -78,11 +95,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         
         // Calibration Jobs
         Route::prefix('calibration')->name('calibration.')->group(function () {
+            
+            // IMPORTANT: Put specific routes BEFORE resource to avoid parameter conflicts
+            Route::post('/jobs/{job}/process-payment', [CalibrationJobController::class, 'processPayment'])
+                ->name('jobs.process-payment');
+            
+            // Resource route (this creates index, create, store, show, edit, update, destroy)
             Route::resource('jobs', CalibrationJobController::class)
                 ->parameters(['jobs' => 'calibrationJob']);
-            Route::put('jobs/{calibrationJob}/complete', [CalibrationJobController::class, 'complete'])
+            
+            // Additional job routes (these come after resource)
+            Route::put('/jobs/{calibrationJob}/complete', [CalibrationJobController::class, 'complete'])
                 ->name('jobs.complete');
-            Route::get('jobs/{calibrationJob}/certificate', [CalibrationJobController::class, 'certificate'])
+            Route::get('/jobs/{calibrationJob}/certificate', [CalibrationJobController::class, 'certificate'])
                 ->name('jobs.certificate');
         });
         
@@ -92,13 +117,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Inventory Management (view only)
         Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::get('inventory/low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
-        Route::get('inventory/{part}/transactions', [InventoryController::class, 'partTransactions'])->name('inventory.part-transactions');
+        Route::get('inventory/part-transactions/{part}', [InventoryController::class, 'partTransactions'])->name('inventory.part-transactions');
         Route::get('inventory/transactions', [InventoryController::class, 'transactions'])->name('inventory.transactions');
         Route::get('inventory/valuation', [InventoryController::class, 'valuation'])->name('inventory.valuation');
 
-// Schedule routes
-Route::get('schedule/overview', [ScheduleController::class, 'overview'])->name('schedule.overview');
-        // Schedule view
+        // Schedule routes
+        Route::get('schedule/overview', [ScheduleController::class, 'overview'])->name('schedule.overview');
         Route::get('schedule', [ScheduleController::class, 'index'])->name('schedule.index');
         Route::get('schedule/events', [ScheduleController::class, 'events'])->name('schedule.events');
         Route::post('schedule/assign', [ScheduleController::class, 'assign'])->name('schedule.assign');

@@ -1,31 +1,33 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { PageProps, Tool, CalibrationJob } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-    ArrowLeft, 
-    Edit, 
-    Calendar, 
-    Wrench, 
-    AlertTriangle,
-    CheckCircle,
-    Clock,
-    FileText
-} from 'lucide-react';
+import { Calendar, Edit, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import {
+    ShowPageLayout,
+    ShowPageCard,
+    InfoGrid,
+    StatusBanner,
+    HistoryList
+} from '@/components/layouts/show';
 
+// Define the interface locally or import from types
 interface ToolsShowProps extends PageProps {
     tool: Tool & {
-        calibrationJobs: (CalibrationJob & { technician: { name: string } })[];
+        calibrationJobs?: (CalibrationJob & { technician: { name: string } })[];
     };
 }
 
 export default function ToolsShow({ tool }: ToolsShowProps) {
+    // Debug: Log the tool object to see what data is actually coming through
+    console.log('Tool data:', tool);
+    console.log('Calibration jobs:', tool?.calibrationJobs);
+
     const getStatusBadge = () => {
+        if (!tool) return <Badge variant="secondary">Loading...</Badge>;
+        
         if (tool.status !== 'active') {
-            return <Badge variant="secondary">{tool.status}</Badge>;
+            return <Badge variant="secondary">{tool.status?.replace('_', ' ') || tool.status}</Badge>;
         }
 
         if (tool.next_calibration_date) {
@@ -37,223 +39,195 @@ export default function ToolsShow({ tool }: ToolsShowProps) {
                 return <Badge variant="destructive">Overdue</Badge>;
             }
             if (daysUntil <= 7) {
-                return <Badge variant="warning" className="bg-yellow-100 text-yellow-800">Due Soon</Badge>;
+                return (
+                    <Badge className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
+                        Due Soon ({daysUntil} days)
+                    </Badge>
+                );
             }
         }
 
-        return <Badge variant="success" className="bg-green-100 text-green-800">Active</Badge>;
+        return (
+            <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                Active
+            </Badge>
+        );
     };
 
     const handleScheduleCalibration = () => {
         router.visit(`/calibration/jobs/create?tool_id=${tool.id}`);
     };
 
+    // Prepare status banners with null checks
+    const statusBanners: React.ReactNode[] = [];
+    
+    if (tool?.status === 'under_maintenance') {
+        statusBanners.push(
+            <StatusBanner
+                key="maintenance"
+                type="maintenance"
+                message="This tool is currently under maintenance and cannot be used for calibrations."
+            />
+        );
+    }
+
+    if (tool?.next_calibration_date && new Date(tool.next_calibration_date) < new Date()) {
+        statusBanners.push(
+            <StatusBanner
+                key="overdue"
+                type="error"
+                message={`This tool is overdue for calibration by ${Math.abs(Math.ceil(
+                    (new Date(tool.next_calibration_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
+                ))} days. Last calibration was on ${tool.last_calibration_date ? new Date(tool.last_calibration_date).toLocaleDateString() : 'unknown'}.`}
+                actions={[
+                    {
+                        label: 'Schedule Now',
+                        onClick: handleScheduleCalibration
+                    }
+                ]}
+            />
+        );
+    }
+
+    // Prepare history items with null checks and default empty array
+    const historyItems = (tool?.calibrationJobs || []).map((job: CalibrationJob & { technician: { name: string } }) => ({
+        id: job.id,
+        icon: job.status === 'completed' ? 
+            <CheckCircle className="h-5 w-5 text-green-500" /> :
+            job.status === 'pending' ?
+            <Clock className="h-5 w-5 text-yellow-500" /> :
+            <AlertTriangle className="h-5 w-5 text-red-500" />,
+        title: `Calibration Job #${job.job_number}`,
+        subtitle: `Technician: ${job.technician?.name || 'Unknown'}`,
+        date: job.calibration_date ? new Date(job.calibration_date).toLocaleDateString() : 'Date unknown',
+        metadata: job.certificate_number && `Certificate: ${job.certificate_number}`,
+        status: job.status,
+        viewUrl: `/calibration/jobs/${job.id}`
+    }));
+
+    // Show loading state if tool is not available
+    if (!tool) {
+        return (
+            <AppLayout>
+                <Head title="Loading..." />
+                <div className="flex items-center justify-center h-96">
+                    <div className="text-center">
+                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+                        <p className="text-muted-foreground">Loading tool information...</p>
+                    </div>
+                </div>
+            </AppLayout>
+        );
+    }
+
     return (
         <AppLayout>
-            <Head title={`${tool.name}`} />
+            <Head title={tool.name} />
 
-            <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-4">
-                        <Button variant="outline" size="icon" asChild>
-                            <Link href="/tools">
-                                <ArrowLeft className="h-4 w-4" />
-                            </Link>
-                        </Button>
-                        <div>
-                            <h2 className="text-3xl font-bold tracking-tight">{tool.name}</h2>
-                            <p className="text-muted-foreground">
-                                {tool.manufacturer} {tool.model} | SN: {tool.serial_number}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex space-x-2">
-                        <Button variant="outline" onClick={handleScheduleCalibration}>
-                            <Calendar className="mr-2 h-4 w-4" />
-                            Schedule Calibration
-                        </Button>
-                        <Button asChild>
-                            <Link href={`/tools/${tool.id}/edit`}>
-                                <Edit className="mr-2 h-4 w-4" />
-                                Edit Tool
-                            </Link>
-                        </Button>
-                    </div>
+            <ShowPageLayout
+                title={tool.name || 'Untitled Tool'}
+                subtitle={`${tool.manufacturer || 'Unknown'} ${tool.model || ''} • Serial Number: ${tool.serial_number || 'N/A'}`}
+                backUrl="/tools"
+                statusBadge={getStatusBadge()}
+                statusBanners={statusBanners}
+                actions={[
+                    {
+                        label: "Schedule Calibration",
+                        onClick: handleScheduleCalibration,
+                        icon: <Calendar className="h-4 w-4" />,
+                        variant: "outline" as const
+                    },
+                    {
+                        label: "Edit Tool",
+                        href: `/tools/${tool.id}/edit`,
+                        icon: <Edit className="h-4 w-4" />
+                    }
+                ]}
+            >
+                <div className="grid gap-6 md:grid-cols-2">
+                    <ShowPageCard title="Status Information">
+                        <InfoGrid
+                            items={[
+                                { label: "Status", value: getStatusBadge() },
+                                { label: "Location", value: tool.location || 'Not specified' },
+                                { label: "Calibration Frequency", value: tool.calibration_frequency_days ? `${tool.calibration_frequency_days} days` : 'Not set' },
+                                { label: "Department", value: (tool as any).department || 'Not assigned' }
+                            ]}
+                            columns={1}
+                        />
+                    </ShowPageCard>
+
+                    <ShowPageCard title="Calibration Schedule">
+                        <InfoGrid
+                            items={[
+                                { 
+                                    label: "Last Calibration", 
+                                    value: tool.last_calibration_date 
+                                        ? new Date(tool.last_calibration_date).toLocaleDateString()
+                                        : 'Never',
+                                    format: 'date' as const
+                                },
+                                { 
+                                    label: "Next Due", 
+                                    value: tool.next_calibration_date 
+                                        ? new Date(tool.next_calibration_date).toLocaleDateString()
+                                        : 'Not scheduled',
+                                    className: tool.next_calibration_date && new Date(tool.next_calibration_date) < new Date() 
+                                        ? 'text-red-600 dark:text-red-400 font-semibold' 
+                                        : ''
+                                },
+                                ...(tool.next_calibration_date ? [{
+                                    label: "Days Until Due",
+                                    value: Math.ceil(
+                                        (new Date(tool.next_calibration_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
+                                    ),
+                                    format: 'number' as const
+                                }] : [])
+                            ]}
+                            columns={1}
+                        />
+                    </ShowPageCard>
                 </div>
 
-                {/* Status Banner */}
-                {tool.status === 'under_maintenance' && (
-                    <div className="bg-blue-50 border-l-4 border-blue-400 p-4">
-                        <div className="flex">
-                            <Wrench className="h-5 w-5 text-blue-400" />
-                            <p className="ml-3 text-sm text-blue-700">
-                                This tool is currently under maintenance.
-                            </p>
-                        </div>
-                    </div>
-                )}
+                <ShowPageCard title="Specifications">
+                    <InfoGrid
+                        items={[
+                            ...(tool.type ? [{
+                                label: "Type",
+                                value: tool.type.replace('_', ' ')
+                            }] : []),
+                            ...(tool.range_min && tool.range_max ? [{
+                                label: "Measurement Range",
+                                value: `${tool.range_min} - ${tool.range_max} ${tool.unit || ''}`
+                            }] : []),
+                            ...(tool.accuracy ? [{
+                                label: "Accuracy",
+                                value: tool.accuracy
+                            }] : []),
+                            ...((tool as any).resolution ? [{
+                                label: "Resolution",
+                                value: (tool as any).resolution
+                            }] : [])
+                        ]}
+                        columns={2}
+                    />
+                </ShowPageCard>
 
-                {tool.next_calibration_date && new Date(tool.next_calibration_date) < new Date() && (
-                    <div className="bg-red-50 border-l-4 border-red-400 p-4">
-                        <div className="flex">
-                            <AlertTriangle className="h-5 w-5 text-red-400" />
-                            <p className="ml-3 text-sm text-red-700">
-                                This tool is overdue for calibration! Last calibration: {new Date(tool.last_calibration_date!).toLocaleDateString()}
-                            </p>
-                        </div>
-                    </div>
-                )}
+                <ShowPageCard title="Calibration History">
+                    <HistoryList
+                        items={historyItems}
+                        emptyMessage="No calibration history available for this tool."
+                    />
+                </ShowPageCard>
 
-                {/* Details Grid */}
-                <div className="grid gap-4 md:grid-cols-3">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Status Information</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="space-y-2">
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Status:</dt>
-                                    <dd>{getStatusBadge()}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Location:</dt>
-                                    <dd>{tool.location || 'Not specified'}</dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Calibration Frequency:</dt>
-                                    <dd>{tool.calibration_frequency_days} days</dd>
-                                </div>
-                            </dl>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Calibration Dates</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="space-y-2">
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Last Calibration:</dt>
-                                    <dd>
-                                        {tool.last_calibration_date 
-                                            ? new Date(tool.last_calibration_date).toLocaleDateString()
-                                            : 'Never'
-                                        }
-                                    </dd>
-                                </div>
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Next Due:</dt>
-                                    <dd className={tool.next_calibration_date && new Date(tool.next_calibration_date) < new Date() ? 'text-red-600 font-bold' : ''}>
-                                        {tool.next_calibration_date 
-                                            ? new Date(tool.next_calibration_date).toLocaleDateString()
-                                            : 'Not scheduled'
-                                        }
-                                    </dd>
-                                </div>
-                                {tool.next_calibration_date && (
-                                    <div className="flex justify-between">
-                                        <dt className="text-muted-foreground">Days Until Due:</dt>
-                                        <dd>
-                                            {Math.ceil(
-                                                (new Date(tool.next_calibration_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
-                                            )}
-                                        </dd>
-                                    </div>
-                                )}
-                            </dl>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Specifications</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="space-y-2">
-                                {tool.range_min && tool.range_max && (
-                                    <div className="flex justify-between">
-                                        <dt className="text-muted-foreground">Range:</dt>
-                                        <dd>{tool.range_min} - {tool.range_max} {tool.unit}</dd>
-                                    </div>
-                                )}
-                                {tool.accuracy && (
-                                    <div className="flex justify-between">
-                                        <dt className="text-muted-foreground">Accuracy:</dt>
-                                        <dd>{tool.accuracy}</dd>
-                                    </div>
-                                )}
-                                <div className="flex justify-between">
-                                    <dt className="text-muted-foreground">Type:</dt>
-                                    <dd className="capitalize">{tool.type.replace('_', ' ')}</dd>
-                                </div>
-                            </dl>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Calibration History */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Calibration History</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {tool.calibrationJobs && tool.calibrationJobs.length > 0 ? (
-                            <div className="space-y-4">
-                                {tool.calibrationJobs.map((job) => (
-                                    <div key={job.id} className="flex items-center justify-between p-4 border rounded-lg">
-                                        <div className="flex items-center space-x-4">
-                                            {job.status === 'completed' ? (
-                                                <CheckCircle className="h-5 w-5 text-green-500" />
-                                            ) : job.status === 'pending' ? (
-                                                <Clock className="h-5 w-5 text-yellow-500" />
-                                            ) : (
-                                                <AlertTriangle className="h-5 w-5 text-red-500" />
-                                            )}
-                                            <div>
-                                                <p className="font-medium">Job #{job.job_number}</p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    Technician: {job.technician.name}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-sm">
-                                                {new Date(job.calibration_date).toLocaleDateString()}
-                                            </p>
-                                            {job.certificate_number && (
-                                                <p className="text-xs text-muted-foreground">
-                                                    Cert: {job.certificate_number}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <Button variant="ghost" size="sm" asChild>
-                                            <Link href={`/calibration/jobs/${job.id}`}>
-                                                View
-                                            </Link>
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <p className="text-muted-foreground">No calibration history available.</p>
-                        )}
-                    </CardContent>
-                </Card>
-
-                {/* Notes */}
                 {tool.notes && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Notes</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="whitespace-pre-wrap">{tool.notes}</p>
-                        </CardContent>
-                    </Card>
+                    <ShowPageCard title="Notes">
+                        <div className="prose dark:prose-invert max-w-none">
+                            <p className="whitespace-pre-wrap dark:text-gray-300">{tool.notes}</p>
+                        </div>
+                    </ShowPageCard>
                 )}
-            </div>
+            </ShowPageLayout>
         </AppLayout>
     );
 }
